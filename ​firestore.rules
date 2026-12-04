@@ -1,0 +1,248 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+
+    function normalizedAuthEmail() {
+      return request.auth.token.email.lower();
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/registered_users/$(request.auth.uid));
+    }
+
+    function isRegisteredActiveUser() {
+      return isSignedIn()
+        && currentUserDoc().exists()
+        && currentUserDoc().data.isActive == true
+        && currentUserDoc().data.email.lower() == normalizedAuthEmail();
+    }
+
+    function userRole() {
+      return isRegisteredActiveUser() ? currentUserDoc().data.role : '';
+    }
+
+    function userKelas() {
+      return isRegisteredActiveUser() ? currentUserDoc().data.kelas : '';
+    }
+
+    function isAdminUtama() {
+      return userRole() == 'ADMIN_UTAMA';
+    }
+
+    function isKepalaSekolah() {
+      return userRole() == 'KEPALA_SEKOLAH';
+    }
+
+    function isWaliKelas() {
+      return userRole() == 'WALI_KELAS';
+    }
+
+    function isGuru() {
+      return userRole() == 'GURU';
+    }
+
+    function isValidRole(role) {
+      return role in [
+        'ADMIN_UTAMA',
+        'KEPALA_SEKOLAH',
+        'WALI_KELAS',
+        'GURU',
+        'STAF',
+        'SISWA'
+      ];
+    }
+
+    function isValidUserPayload(data) {
+      return data.keys().hasAll([
+          'uid',
+          'packageName',
+          'fullName',
+          'username',
+          'email',
+          'role',
+          'kelas',
+          'isActive',
+          'registeredBy'
+        ])
+        && data.packageName == 'pancawati.sdn'
+        && data.fullName is string && data.fullName.size() > 0
+        && data.username is string && data.username.size() > 0
+        && data.email is string && data.email.size() > 3
+        && isValidRole(data.role)
+        && data.kelas is string
+        && data.isActive is bool
+        && data.registeredBy is string;
+    }
+
+    function isSelfStudentCreate(userId, data) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && data.uid == request.auth.uid
+        && isValidUserPayload(data)
+        && data.role == 'SISWA'
+        && data.email.lower() == normalizedAuthEmail()
+        && data.isActive == true
+        && data.registeredBy == 'SELF_SISWA'
+        && data.kelas is string && data.kelas.size() > 0 && data.kelas != '-';
+    }
+
+    function canReadNilaiRecord(recordData) {
+      return isRegisteredActiveUser()
+        && (
+          userRole() in ['ADMIN_UTAMA', 'KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF']
+          || (userRole() == 'SISWA' && recordData.siswaId == request.auth.uid)
+        );
+    }
+
+    function canWriteKelasRecord(kelas) {
+      return isAdminUtama()
+        || isKepalaSekolah()
+        || isGuru()
+        || (isWaliKelas() && kelas is string && kelas.size() > 0 && kelas == userKelas());
+    }
+
+    function isValidPengumumanPayload(data) {
+      return data.keys().hasAll([
+          'judul',
+          'isi',
+          'authorUid',
+          'authorName',
+          'authorRole'
+        ])
+        && data.judul is string && data.judul.size() > 0
+        && data.isi is string && data.isi.size() > 0
+        && data.authorUid is string && data.authorUid == request.auth.uid
+        && data.authorName is string && data.authorName.size() > 0
+        && data.authorRole is string;
+    }
+
+    function isValidAbsensiPayload(data) {
+      return data.keys().hasAll([
+          'tanggal',
+          'kelas',
+          'siswaId',
+          'siswaNama',
+          'status',
+          'recordedByUid'
+        ])
+        && data.tanggal is string && data.tanggal.size() > 0
+        && data.kelas is string && data.kelas.size() > 0
+        && data.siswaId is string && data.siswaId.size() > 0
+        && data.siswaNama is string && data.siswaNama.size() > 0
+        && data.status in ['HADIR', 'IZIN', 'SAKIT', 'ALPA']
+        && data.recordedByUid is string;
+    }
+
+    function isValidNilaiPayload(data) {
+      return data.keys().hasAll([
+          'kelas',
+          'mapel',
+          'siswaId',
+          'siswaNama',
+          'jenisPenilaian',
+          'skor',
+          'gradedByUid'
+        ])
+        && data.kelas is string && data.kelas.size() > 0
+        && data.mapel is string && data.mapel.size() > 0
+        && data.siswaId is string && data.siswaId.size() > 0
+        && data.siswaNama is string && data.siswaNama.size() > 0
+        && data.jenisPenilaian is string && data.jenisPenilaian.size() > 0
+        && (data.skor is int || data.skor is float)
+        && data.skor >= 0 && data.skor <= 100
+        && data.gradedByUid is string;
+    }
+
+    // 1. Akun Terdaftar
+    match /registered_users/{userId} {
+      allow read: if isAdminUtama()
+        || (isSignedIn() && resource.data.email.lower() == normalizedAuthEmail());
+
+      allow create: if isSelfStudentCreate(userId, request.resource.data)
+        || (
+          isAdminUtama()
+          && isValidUserPayload(request.resource.data)
+          && request.resource.data.role != 'ADMIN_UTAMA'
+        );
+
+      allow update: if isAdminUtama()
+        && isValidUserPayload(request.resource.data)
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && (resource.data.role != 'ADMIN_UTAMA' || request.resource.data.role == 'ADMIN_UTAMA');
+
+      allow delete: if isAdminUtama()
+        && resource.data.role != 'ADMIN_UTAMA';
+    }
+
+    // 2. Pengumuman Sekolah
+    match /pengumuman/{docId} {
+      allow read: if isRegisteredActiveUser();
+
+      allow create: if isRegisteredActiveUser()
+        && userRole() in ['ADMIN_UTAMA', 'KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF']
+        && isValidPengumumanPayload(request.resource.data);
+
+      allow update: if isRegisteredActiveUser()
+        && isValidPengumumanPayload(request.resource.data)
+        && request.resource.data.authorUid == resource.data.authorUid
+        && (
+          isAdminUtama()
+          || (userRole() in ['KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF'] && resource.data.authorUid == request.auth.uid)
+        );
+
+      allow delete: if isRegisteredActiveUser()
+        && (
+          isAdminUtama()
+          || (userRole() in ['KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF'] && resource.data.authorUid == request.auth.uid)
+        );
+    }
+
+    // 3. Absensi Siswa
+    match /absensi/{docId} {
+      allow read: if isRegisteredActiveUser();
+
+      allow create: if isRegisteredActiveUser()
+        && isValidAbsensiPayload(request.resource.data)
+        && canWriteKelasRecord(request.resource.data.kelas)
+        && request.resource.data.recordedByUid == request.auth.uid;
+
+      allow update: if isRegisteredActiveUser()
+        && isValidAbsensiPayload(request.resource.data)
+        && canWriteKelasRecord(resource.data.kelas)
+        && canWriteKelasRecord(request.resource.data.kelas)
+        && request.resource.data.recordedByUid == resource.data.recordedByUid;
+
+      allow delete: if isRegisteredActiveUser()
+        && (isAdminUtama() || isKepalaSekolah());
+    }
+
+    // 4. Nilai Siswa (Siswa hanya membaca nilainya sendiri)
+    match /nilai/{docId} {
+      allow read: if canReadNilaiRecord(resource.data);
+
+      allow create: if isRegisteredActiveUser()
+        && isValidNilaiPayload(request.resource.data)
+        && canWriteKelasRecord(request.resource.data.kelas)
+        && request.resource.data.gradedByUid == request.auth.uid;
+
+      allow update: if isRegisteredActiveUser()
+        && isValidNilaiPayload(request.resource.data)
+        && canWriteKelasRecord(resource.data.kelas)
+        && canWriteKelasRecord(request.resource.data.kelas)
+        && request.resource.data.gradedByUid == resource.data.gradedByUid;
+
+      allow delete: if isRegisteredActiveUser()
+        && (isAdminUtama() || isKepalaSekolah());
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
