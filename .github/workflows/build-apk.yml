@@ -21,14 +21,36 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Build Debug APK
+      - name: Create google-services.json
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f "./gradlew" ]; then
-            echo "ERROR: Berkas ./gradlew tidak ditemukan di root repositori. Pastikan gradlew dan folder gradle/wrapper sudah di-upload."
+          if [ -z "$GOOGLE_SERVICES_JSON" ]; then
+            echo "ERROR: Secret GOOGLE_SERVICES_JSON belum diisi di GitHub Secrets."
             exit 1
           fi
+          mkdir -p app
+          printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+
+      - name: Prepare Gradle Wrapper
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            echo "ERROR: Berkas ./gradlew tidak ditemukan di root repositori."
+            exit 1
+          fi
+          mkdir -p gradle/wrapper
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            WRAPPER_JAR="$(find /root/.gradle /usr -name 'gradle-wrapper-*.jar' 2>/dev/null | head -n 1 || true)"
+            if [ -n "$WRAPPER_JAR" ]; then
+              cp "$WRAPPER_JAR" gradle/wrapper/gradle-wrapper.jar
+            elif command -v gradle >/dev/null 2>&1; then
+              gradle wrapper --gradle-version 8.9 --no-daemon
+            fi
+          fi
           chmod +x ./gradlew
-          ./gradlew assembleDebug
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
