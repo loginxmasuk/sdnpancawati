@@ -7,7 +7,7 @@
         android:name=".PancawatiApplication"
         android:allowBackup="false"
         android:icon="@mipmap/icon"
-        android:label="SND PANCAWATI"
+        android:label="SDN PANCAWATI"
         android:roundIcon="@mipmap/icon"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
@@ -22,4 +22,4 @@
         </activity>
 
     </application>
-</manifest>dan 
+</manifest>
