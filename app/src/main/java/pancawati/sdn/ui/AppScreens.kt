@@ -40,7 +40,7 @@ fun LoginScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("SND PANCAWATI", style = MaterialTheme.typography.headlineSmall)
+        Text("SDN PANCAWATI", style = MaterialTheme.typography.headlineSmall)
         Text(
             "pancawati.sdn",
             style = MaterialTheme.typography.bodySmall,
@@ -268,7 +268,7 @@ fun MainAppScreen(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("SND PANCAWATI", style = MaterialTheme.typography.titleLarge)
+                Text("SDN PANCAWATI", style = MaterialTheme.typography.titleLarge)
                 Text(
                     "${currentUser.fullName} • ${currentUser.role.label} • Kelas: ${currentUser.kelas}",
                     style = MaterialTheme.typography.bodySmall
