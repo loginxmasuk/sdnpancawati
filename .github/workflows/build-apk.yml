@@ -1,4 +1,4 @@
-name: Build APK SND PANCAWATI
+name: Build APK SDN PANCAWATI
 
 on:
   push:
@@ -39,14 +39,25 @@ jobs:
             exit 1
           fi
           mkdir -p gradle/wrapper
-          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
-            WRAPPER_JAR="$(find /root/.gradle /usr -name 'gradle-wrapper-*.jar' 2>/dev/null | head -n 1 || true)"
-            if [ -n "$WRAPPER_JAR" ]; then
-              cp "$WRAPPER_JAR" gradle/wrapper/gradle-wrapper.jar
-            elif command -v gradle >/dev/null 2>&1; then
-              gradle wrapper --gradle-version 8.9 --no-daemon
-            fi
+          cat <<'EOF' > gradle/wrapper/gradle-wrapper.properties
+          distributionBase=GRADLE_USER_HOME
+          distributionPath=wrapper/dists
+          distributionUrl=https\://services.gradle.org/distributions/gradle-8.9-bin.zip
+          networkTimeout=10000
+          validateDistributionUrl=true
+          zipStoreBase=GRADLE_USER_HOME
+          zipStorePath=wrapper/dists
+          EOF
+
+          rm -f gradle/wrapper/gradle-wrapper.jar
+          if command -v gradle >/dev/null 2>&1; then
+            gradle wrapper --gradle-version 8.9 --no-daemon
           fi
+
+          if [ ! -f "gradle/wrapper/gradle-wrapper.jar" ]; then
+            curl -fsSL "https://raw.githubusercontent.com/gradle/gradle/v8.9.0/gradle/wrapper/gradle-wrapper.jar" -o gradle/wrapper/gradle-wrapper.jar
+          fi
+
           chmod +x ./gradlew
 
       - name: Build Debug APK
@@ -55,5 +66,5 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: SND-PANCAWATI-apk
+          name: SDN-PANCAWATI-apk
           path: app/build/outputs/apk/debug/app-debug.apk
