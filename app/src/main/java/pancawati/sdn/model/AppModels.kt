@@ -6,17 +6,7 @@ enum class UserRole(val label: String) {
     WALI_KELAS("Wali Kelas"),
     GURU("Guru"),
     STAF("Staf"),
-    SISWA("Siswa");
-
-    companion object {
-        fun registrableRoles(): List<UserRole> = listOf(
-            KEPALA_SEKOLAH,
-            WALI_KELAS,
-            GURU,
-            STAF,
-            SISWA
-        )
-    }
+    SISWA("Siswa")
 }
 
 enum class AttendanceStatus(val label: String) {
@@ -34,10 +24,10 @@ enum class AppModule(val title: String) {
     PENGUMUMAN("Pengumuman"),
     BELAJAR_DARING("Belajar Daring"),
     PERPUSTAKAAN("Perpustakaan"),
-    ULANGAN_UAN("Ulangan/Uan"),
-    ABSENSI("Absensi"),
-    NILAI("Nilai"),
-    KIP_MBG_BANSOS("KIP, MBG & Bansos"),
+    ULANGAN_UAN("Ulangan / UAN"),
+    ABSENSI_NILAI("Absensi & Nilai"),
+    KIP("KIP"),
+    MBG_BANSOS("MBG & Bansos"),
     AKUN_SAYA("Akun Saya"),
     PANEL_ADMIN("Panel Admin")
 }
@@ -54,9 +44,9 @@ data class RegisteredUser(
 
 data class WargaPiketItem(
     val id: String = "",
-    val hari: String = "",
     val namaPetugas: String = "",
     val jabatan: String = "",
+    val hari: String = "",
     val tugasPiket: String = ""
 )
 
@@ -86,11 +76,12 @@ data class PengumumanItem(
 
 data class BelajarDaringItem(
     val id: String = "",
-    val kelas: String = "",
     val mapel: String = "",
     val judulMateri: String = "",
-    val tautanAtauTugas: String = "",
-    val guruNama: String = ""
+    val kelas: String = "",
+    val guruNama: String = "",
+    val tanggalWaktu: String = "",
+    val tautanAtauRuang: String = ""
 )
 
 data class PerpustakaanItem(
@@ -99,16 +90,16 @@ data class PerpustakaanItem(
     val judulBuku: String = "",
     val penulis: String = "",
     val kategori: String = "",
-    val statusTersedia: String = "Tersedia"
+    val statusTersedia: Boolean = true
 )
 
 data class UlanganUanItem(
     val id: String = "",
-    val kelas: String = "",
     val mapel: String = "",
-    val jenisUjian: String = "",
+    val kelas: String = "",
     val tanggalWaktu: String = "",
-    val tautanAtauRuang: String = ""
+    val jenisUjian: String = "",
+    val keterangan: String = ""
 )
 
 data class AbsensiItem(
@@ -132,10 +123,9 @@ data class NilaiItem(
 
 data class BansosItem(
     val id: String = "",
-    val program: String = "",
-    val siswaId: String = "",
     val siswaNama: String = "",
     val kelas: String = "",
+    val program: String = "",
     val statusPenyaluran: String = "",
     val catatan: String = ""
 )
