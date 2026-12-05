@@ -171,7 +171,7 @@ class MainActivity : ComponentActivity() {
                     return if (resId != 0) getString(resId).trim() else ""
                 }
 
-                suspend fun refreshSessionData(user: RegisteredUser?) {
+                suspend fun loadAllSessionData(user: RegisteredUser?) {
                     if (user == null || !user.isActive) {
                         registeredUsers = emptyList()
                         wargaPiketList = emptyList()
@@ -191,9 +191,9 @@ class MainActivity : ComponentActivity() {
                     wargaPiketList = wargaSnap.documents.map { doc ->
                         WargaPiketItem(
                             id = doc.id,
-                            hari = doc.getString("hari").orEmpty(),
                             namaPetugas = doc.getString("namaPetugas").orEmpty(),
                             jabatan = doc.getString("jabatan").orEmpty(),
+                            hari = doc.getString("hari").orEmpty(),
                             tugasPiket = doc.getString("tugasPiket").orEmpty()
                         )
                     }
@@ -247,23 +247,29 @@ class MainActivity : ComponentActivity() {
                     belajarDaringList = daringSnap.documents.map { doc ->
                         BelajarDaringItem(
                             id = doc.id,
-                            kelas = doc.getString("kelas").orEmpty(),
                             mapel = doc.getString("mapel").orEmpty(),
                             judulMateri = doc.getString("judulMateri").orEmpty(),
-                            tautanAtauTugas = doc.getString("tautanAtauTugas").orEmpty(),
-                            guruNama = doc.getString("guruNama").orEmpty()
+                            kelas = doc.getString("kelas").orEmpty(),
+                            guruNama = doc.getString("guruNama").orEmpty(),
+                            tanggalWaktu = doc.getString("tanggalWaktu").orEmpty(),
+                            tautanAtauRuang = doc.getString("tautanAtauRuang")
+                                .orEmpty()
+                                .ifBlank { doc.getString("tautanAtauTugas").orEmpty() }
                         )
                     }
 
                     val perpusSnap = db.collection("perpustakaan").limit(50).get().await()
                     perpustakaanList = perpusSnap.documents.map { doc ->
+                        val statusRaw = doc.getString("statusTersedia").orEmpty()
+                        val available = doc.getBoolean("statusTersedia")
+                            ?: !statusRaw.equals("Dipinjam", ignoreCase = true)
                         PerpustakaanItem(
                             id = doc.id,
                             kodeBuku = doc.getString("kodeBuku").orEmpty(),
                             judulBuku = doc.getString("judulBuku").orEmpty(),
                             penulis = doc.getString("penulis").orEmpty(),
                             kategori = doc.getString("kategori").orEmpty(),
-                            statusTersedia = doc.getString("statusTersedia").orEmpty().ifBlank { "Tersedia" }
+                            statusTersedia = available
                         )
                     }
 
@@ -275,11 +281,13 @@ class MainActivity : ComponentActivity() {
                     ulanganUanList = ujianSnap.documents.map { doc ->
                         UlanganUanItem(
                             id = doc.id,
-                            kelas = doc.getString("kelas").orEmpty(),
                             mapel = doc.getString("mapel").orEmpty(),
-                            jenisUjian = doc.getString("jenisUjian").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
                             tanggalWaktu = doc.getString("tanggalWaktu").orEmpty(),
-                            tautanAtauRuang = doc.getString("tautanAtauRuang").orEmpty()
+                            jenisUjian = doc.getString("jenisUjian").orEmpty(),
+                            keterangan = doc.getString("keterangan")
+                                .orEmpty()
+                                .ifBlank { doc.getString("tautanAtauRuang").orEmpty() }
                         )
                     }
 
@@ -341,10 +349,9 @@ class MainActivity : ComponentActivity() {
                     bansosList = bansosSnap.documents.map { doc ->
                         BansosItem(
                             id = doc.id,
-                            program = doc.getString("program").orEmpty(),
-                            siswaId = doc.getString("siswaId").orEmpty(),
                             siswaNama = doc.getString("siswaNama").orEmpty(),
                             kelas = doc.getString("kelas").orEmpty(),
+                            program = doc.getString("program").orEmpty(),
                             statusPenyaluran = doc.getString("statusPenyaluran").orEmpty(),
                             catatan = doc.getString("catatan").orEmpty()
                         )
@@ -368,10 +375,6 @@ class MainActivity : ComponentActivity() {
                     } else {
                         registeredUsers = emptyList()
                     }
-                }
-
-                suspend fun loadAllSessionData(user: RegisteredUser?) {
-                    refreshSessionData(user)
                 }
 
                 suspend fun resolveOrCreateUserProfile(
@@ -986,7 +989,7 @@ class MainActivity : ComponentActivity() {
                                                         "kelas" to kelas.trim(),
                                                         "mapel" to mapel.trim(),
                                                         "judulMateri" to judulMateri.trim(),
-                                                        "tautanAtauTugas" to tautanAtauTugas.trim(),
+                                                        "tautanAtauRuang" to tautanAtauTugas.trim(),
                                                         "guruNama" to activeUser.fullName
                                                     )
                                                 ).await()
@@ -1010,7 +1013,7 @@ class MainActivity : ComponentActivity() {
                                                         "judulBuku" to judulBuku.trim(),
                                                         "penulis" to penulis.trim(),
                                                         "kategori" to kategori.trim(),
-                                                        "statusTersedia" to "Tersedia"
+                                                        "statusTersedia" to true
                                                     )
                                                 ).await()
                                                 statusMessage = "Buku perpustakaan ditambahkan."
@@ -1033,7 +1036,7 @@ class MainActivity : ComponentActivity() {
                                                         "mapel" to mapel.trim(),
                                                         "jenisUjian" to jenisUjian.trim(),
                                                         "tanggalWaktu" to tanggalWaktu.trim(),
-                                                        "tautanAtauRuang" to tautanAtauRuang.trim()
+                                                        "keterangan" to tautanAtauRuang.trim()
                                                     )
                                                 ).await()
                                                 statusMessage = "Jadwal ujian tersimpan."
