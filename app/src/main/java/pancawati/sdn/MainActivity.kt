@@ -90,6 +90,15 @@ class MainActivity : ComponentActivity() {
                     } ?: UserRole.SISWA
                 }
 
+                fun getWebClientIdOrEmpty(): String {
+                    val resId = resources.getIdentifier(
+                        "default_web_client_id",
+                        "string",
+                        packageName
+                    )
+                    return if (resId != 0) getString(resId).trim() else ""
+                }
+
                 suspend fun refreshSessionData(user: RegisteredUser?) {
                     if (user == null || !user.isActive) {
                         registeredUsers = emptyList()
@@ -276,27 +285,27 @@ class MainActivity : ComponentActivity() {
                         val savedEmail = getSavedEmailForLink().orEmpty().trim().lowercase()
                         if (savedEmail.isBlank()) {
                             errorMessage = "Email untuk verifikasi link tidak ditemukan di perangkat ini. Kirim ulang Email Link dari layar login."
-                            return@launch
+                        } else {
+                            val signInResult = auth.signInWithEmailLink(savedEmail, emailLink).await()
+                            clearSavedEmailForLink()
+                            val fbUser = signInResult.user
+                            val uid = fbUser?.uid.orEmpty()
+                            val email = fbUser?.email.orEmpty().ifBlank { savedEmail }
+                            val signedInUser = resolveOrCreateUserProfile(
+                                uid = uid,
+                                fallbackEmail = email,
+                                fallbackName = fbUser?.displayName.orEmpty(),
+                                fallbackUsername = email.substringBefore("@")
+                            )
+                            if (!signedInUser.isActive) {
+                                auth.signOut()
+                                errorMessage = "Akun Anda sedang dinonaktifkan."
+                            } else {
+                                currentUser = signedInUser
+                                infoMessage = null
+                                loadAllSessionData(signedInUser)
+                            }
                         }
-                        val signInResult = auth.signInWithEmailLink(savedEmail, emailLink).await()
-                        clearSavedEmailForLink()
-                        val fbUser = signInResult.user
-                        val uid = fbUser?.uid.orEmpty()
-                        val email = fbUser?.email.orEmpty().ifBlank { savedEmail }
-                        val signedInUser = resolveOrCreateUserProfile(
-                            uid = uid,
-                            fallbackEmail = email,
-                            fallbackName = fbUser?.displayName.orEmpty(),
-                            fallbackUsername = email.substringBefore("@")
-                        )
-                        if (!signedInUser.isActive) {
-                            auth.signOut()
-                            errorMessage = "Akun Anda sedang dinonaktifkan."
-                            return@launch
-                        }
-                        currentUser = signedInUser
-                        infoMessage = null
-                        loadAllSessionData(signedInUser)
                     } catch (e: Exception) {
                         errorMessage = e.localizedMessage ?: "Gagal masuk melalui Email Link."
                     } finally {
@@ -355,54 +364,51 @@ class MainActivity : ComponentActivity() {
                                             val cleanId = identifier.trim()
                                             if (cleanId.isBlank() || password.isBlank()) {
                                                 errorMessage = "Username/email dan password wajib diisi."
-                                                return@launch
-                                            }
-
-                                            val emailToUse = if (cleanId.contains("@")) {
-                                                cleanId.lowercase()
                                             } else {
-                                                val normalizedUsername = cleanId.lowercase()
-                                                val snap = db.collection("users")
-                                                    .whereEqualTo("username", normalizedUsername)
-                                                    .limit(1)
-                                                    .get()
-                                                    .await()
-                                                val matchedDoc = snap.documents.firstOrNull()
-                                                    ?: db.collection("users")
-                                                        .whereEqualTo("username", cleanId)
+                                                val emailToUse = if (cleanId.contains("@")) {
+                                                    cleanId.lowercase()
+                                                } else {
+                                                    val normalizedUsername = cleanId.lowercase()
+                                                    val snap = db.collection("users")
+                                                        .whereEqualTo("username", normalizedUsername)
                                                         .limit(1)
                                                         .get()
                                                         .await()
-                                                        .documents
-                                                        .firstOrNull()
-                                                matchedDoc?.getString("email").orEmpty().trim()
+                                                    val matchedDoc = snap.documents.firstOrNull()
+                                                        ?: db.collection("users")
+                                                            .whereEqualTo("username", cleanId)
+                                                            .limit(1)
+                                                            .get()
+                                                            .await()
+                                                            .documents
+                                                            .firstOrNull()
+                                                    matchedDoc?.getString("email").orEmpty().trim()
+                                                }
+
+                                                if (emailToUse.isBlank()) {
+                                                    errorMessage = "Username atau email tidak ditemukan."
+                                                } else {
+                                                    val authResult = auth.signInWithEmailAndPassword(
+                                                        emailToUse,
+                                                        password
+                                                    ).await()
+                                                    val uid = authResult.user?.uid.orEmpty()
+                                                    val signedInUser = resolveOrCreateUserProfile(
+                                                        uid = uid,
+                                                        fallbackEmail = emailToUse,
+                                                        fallbackName = authResult.user?.displayName.orEmpty(),
+                                                        fallbackUsername = cleanId
+                                                    )
+
+                                                    if (!signedInUser.isActive) {
+                                                        auth.signOut()
+                                                        errorMessage = "Akun Anda sedang dinonaktifkan."
+                                                    } else {
+                                                        currentUser = signedInUser
+                                                        loadAllSessionData(signedInUser)
+                                                    }
+                                                }
                                             }
-
-                                            if (emailToUse.isBlank()) {
-                                                errorMessage = "Username atau email tidak ditemukan."
-                                                return@launch
-                                            }
-
-                                            val authResult = auth.signInWithEmailAndPassword(
-                                                emailToUse,
-                                                password
-                                            ).await()
-                                            val uid = authResult.user?.uid.orEmpty()
-                                            val signedInUser = resolveOrCreateUserProfile(
-                                                uid = uid,
-                                                fallbackEmail = emailToUse,
-                                                fallbackName = authResult.user?.displayName.orEmpty(),
-                                                fallbackUsername = cleanId
-                                            )
-
-                                            if (!signedInUser.isActive) {
-                                                auth.signOut()
-                                                errorMessage = "Akun Anda sedang dinonaktifkan."
-                                                return@launch
-                                            }
-
-                                            currentUser = signedInUser
-                                            loadAllSessionData(signedInUser)
                                         } catch (e: Exception) {
                                             errorMessage = e.localizedMessage ?: "Gagal masuk."
                                         } finally {
@@ -417,53 +423,56 @@ class MainActivity : ComponentActivity() {
                                         infoMessage = null
                                         statusMessage = null
                                         try {
-                                            val webClientId = getString(R.string.default_web_client_id)
-                                            val googleIdOption = GetGoogleIdOption.Builder()
-                                                .setFilterByAuthorizedAccounts(false)
-                                                .setServerClientId(webClientId)
-                                                .setAutoSelectEnabled(false)
-                                                .build()
+                                            val webClientId = getWebClientIdOrEmpty()
+                                            if (webClientId.isBlank()) {
+                                                errorMessage = "Konfigurasi Google Sign-In belum lengkap (Web Client ID tidak ditemukan)."
+                                            } else {
+                                                val googleIdOption = GetGoogleIdOption.Builder()
+                                                    .setFilterByAuthorizedAccounts(false)
+                                                    .setServerClientId(webClientId)
+                                                    .setAutoSelectEnabled(false)
+                                                    .build()
 
-                                            val request = GetCredentialRequest.Builder()
-                                                .addCredentialOption(googleIdOption)
-                                                .build()
+                                                val request = GetCredentialRequest.Builder()
+                                                    .addCredentialOption(googleIdOption)
+                                                    .build()
 
-                                            val result = credentialManager.getCredential(
-                                                request = request,
-                                                context = this@MainActivity
-                                            )
-                                            val googleIdTokenCredential =
-                                                GoogleIdTokenCredential.createFrom(result.credential.data)
-                                            val firebaseCredential =
-                                                GoogleAuthProvider.getCredential(
-                                                    googleIdTokenCredential.idToken,
-                                                    null
+                                                val result = credentialManager.getCredential(
+                                                    request = request,
+                                                    context = this@MainActivity
+                                                )
+                                                val googleIdTokenCredential =
+                                                    GoogleIdTokenCredential.createFrom(result.credential.data)
+                                                val firebaseCredential =
+                                                    GoogleAuthProvider.getCredential(
+                                                        googleIdTokenCredential.idToken,
+                                                        null
+                                                    )
+
+                                                val authResult = auth.signInWithCredential(firebaseCredential).await()
+                                                val fbUser = authResult.user
+                                                val uid = fbUser?.uid.orEmpty()
+                                                val email = googleIdTokenCredential.id
+                                                    .ifBlank { fbUser?.email.orEmpty() }
+                                                val displayName = googleIdTokenCredential.displayName
+                                                    .orEmpty()
+                                                    .ifBlank { fbUser?.displayName.orEmpty() }
+
+                                                val signedInUser = resolveOrCreateUserProfile(
+                                                    uid = uid,
+                                                    fallbackEmail = email,
+                                                    fallbackName = displayName,
+                                                    fallbackUsername = email.substringBefore("@")
                                                 )
 
-                                            val authResult = auth.signInWithCredential(firebaseCredential).await()
-                                            val fbUser = authResult.user
-                                            val uid = fbUser?.uid.orEmpty()
-                                            val email = googleIdTokenCredential.id
-                                                .ifBlank { fbUser?.email.orEmpty() }
-                                            val displayName = googleIdTokenCredential.displayName
-                                                .orEmpty()
-                                                .ifBlank { fbUser?.displayName.orEmpty() }
-
-                                            val signedInUser = resolveOrCreateUserProfile(
-                                                uid = uid,
-                                                fallbackEmail = email,
-                                                fallbackName = displayName,
-                                                fallbackUsername = email.substringBefore("@")
-                                            )
-
-                                            if (!signedInUser.isActive) {
-                                                auth.signOut()
-                                                errorMessage = "Akun Google Anda sedang dinonaktifkan."
-                                                return@launch
+                                                if (!signedInUser.isActive) {
+                                                    auth.signOut()
+                                                    errorMessage = "Akun Google Anda sedang dinonaktifkan."
+                                                } else {
+                                                    currentUser = signedInUser
+                                                    loadAllSessionData(signedInUser)
+                                                }
                                             }
-
-                                            currentUser = signedInUser
-                                            loadAllSessionData(signedInUser)
                                         } catch (e: GetCredentialException) {
                                             errorMessage = e.localizedMessage ?: "Login Google dibatalkan atau gagal."
                                         } catch (e: Exception) {
@@ -482,22 +491,21 @@ class MainActivity : ComponentActivity() {
                                             val cleanEmail = emailInput.trim().lowercase()
                                             if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
                                                 errorMessage = "Masukkan alamat email yang valid."
-                                                return@launch
+                                            } else {
+                                                val actionCodeSettings = ActionCodeSettings.newBuilder()
+                                                    .setUrl("$AUTH_LINK_BASE_URL?email=$cleanEmail")
+                                                    .setHandleCodeInApp(true)
+                                                    .setAndroidPackageName(
+                                                        packageName,
+                                                        true,
+                                                        null
+                                                    )
+                                                    .build()
+
+                                                auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings).await()
+                                                saveEmailForLink(cleanEmail)
+                                                infoMessage = "Tautan masuk telah dikirim ke $cleanEmail. Cek kotak masuk atau folder Spam lalu buka tautan tersebut."
                                             }
-
-                                            val actionCodeSettings = ActionCodeSettings.newBuilder()
-                                                .setUrl("$AUTH_LINK_BASE_URL?email=$cleanEmail")
-                                                .setHandleCodeInApp(true)
-                                                .setAndroidPackageName(
-                                                    packageName,
-                                                    true,
-                                                    null
-                                                )
-                                                .build()
-
-                                            auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings).await()
-                                            saveEmailForLink(cleanEmail)
-                                            infoMessage = "Tautan masuk telah dikirim ke $cleanEmail. Cek kotak masuk atau folder Spam lalu buka tautan tersebut."
                                         } catch (e: Exception) {
                                             errorMessage = e.localizedMessage ?: "Gagal mengirim Email Link."
                                         } finally {
@@ -520,49 +528,47 @@ class MainActivity : ComponentActivity() {
                                                 cleanEmail.isBlank() || password.length < 6 || cleanKelas.isBlank()
                                             ) {
                                                 errorMessage = "Lengkapi semua data siswa (password minimal 6 karakter)."
-                                                return@launch
+                                            } else {
+                                                val existingUsername = db.collection("users")
+                                                    .whereEqualTo("username", cleanUsername)
+                                                    .limit(1)
+                                                    .get()
+                                                    .await()
+                                                if (!existingUsername.isEmpty) {
+                                                    errorMessage = "Username sudah digunakan, pilih username lain."
+                                                } else {
+                                                    val created = auth.createUserWithEmailAndPassword(
+                                                        cleanEmail,
+                                                        password
+                                                    ).await()
+                                                    val uid = created.user?.uid.orEmpty()
+                                                    val newStudent = RegisteredUser(
+                                                        uid = uid,
+                                                        fullName = cleanName,
+                                                        username = cleanUsername,
+                                                        email = cleanEmail,
+                                                        role = UserRole.SISWA,
+                                                        kelas = cleanKelas,
+                                                        isActive = true
+                                                    )
+
+                                                    db.collection("users").document(uid).set(
+                                                        mapOf(
+                                                            "uid" to newStudent.uid,
+                                                            "fullName" to newStudent.fullName,
+                                                            "username" to newStudent.username,
+                                                            "email" to newStudent.email,
+                                                            "role" to newStudent.role.name,
+                                                            "kelas" to newStudent.kelas,
+                                                            "isActive" to true
+                                                        )
+                                                    ).await()
+
+                                                    currentUser = newStudent
+                                                    statusMessage = "Pendaftaran siswa berhasil."
+                                                    loadAllSessionData(newStudent)
+                                                }
                                             }
-
-                                            val existingUsername = db.collection("users")
-                                                .whereEqualTo("username", cleanUsername)
-                                                .limit(1)
-                                                .get()
-                                                .await()
-                                            if (!existingUsername.isEmpty) {
-                                                errorMessage = "Username sudah digunakan, pilih username lain."
-                                                return@launch
-                                            }
-
-                                            val created = auth.createUserWithEmailAndPassword(
-                                                cleanEmail,
-                                                password
-                                            ).await()
-                                            val uid = created.user?.uid.orEmpty()
-                                            val newStudent = RegisteredUser(
-                                                uid = uid,
-                                                fullName = cleanName,
-                                                username = cleanUsername,
-                                                email = cleanEmail,
-                                                role = UserRole.SISWA,
-                                                kelas = cleanKelas,
-                                                isActive = true
-                                            )
-
-                                            db.collection("users").document(uid).set(
-                                                mapOf(
-                                                    "uid" to newStudent.uid,
-                                                    "fullName" to newStudent.fullName,
-                                                    "username" to newStudent.username,
-                                                    "email" to newStudent.email,
-                                                    "role" to newStudent.role.name,
-                                                    "kelas" to newStudent.kelas,
-                                                    "isActive" to true
-                                                )
-                                            ).await()
-
-                                            currentUser = newStudent
-                                            statusMessage = "Pendaftaran siswa berhasil."
-                                            loadAllSessionData(newStudent)
                                         } catch (e: Exception) {
                                             errorMessage = e.localizedMessage ?: "Gagal mendaftar siswa."
                                         } finally {
@@ -590,26 +596,26 @@ class MainActivity : ComponentActivity() {
                                                 cleanEmail.isBlank() || password.length < 6
                                             ) {
                                                 statusMessage = "Data pendaftaran pengguna belum lengkap."
-                                                return@launch
+                                            } else {
+                                                val created = auth.createUserWithEmailAndPassword(
+                                                    cleanEmail,
+                                                    password
+                                                ).await()
+                                                val uid = created.user?.uid.orEmpty()
+                                                db.collection("users").document(uid).set(
+                                                    mapOf(
+                                                        "uid" to uid,
+                                                        "fullName" to cleanName,
+                                                        "username" to cleanUsername,
+                                                        "email" to cleanEmail,
+                                                        "role" to role.name,
+                                                        "kelas" to kelas.trim(),
+                                                        "isActive" to true
+                                                    )
+                                                ).await()
+                                                statusMessage = "Akun $cleanName berhasil didaftarkan."
+                                                loadAllSessionData(activeUser)
                                             }
-                                            val created = auth.createUserWithEmailAndPassword(
-                                                cleanEmail,
-                                                password
-                                            ).await()
-                                            val uid = created.user?.uid.orEmpty()
-                                            db.collection("users").document(uid).set(
-                                                mapOf(
-                                                    "uid" to uid,
-                                                    "fullName" to cleanName,
-                                                    "username" to cleanUsername,
-                                                    "email" to cleanEmail,
-                                                    "role" to role.name,
-                                                    "kelas" to kelas.trim(),
-                                                    "isActive" to true
-                                                )
-                                            ).await()
-                                            statusMessage = "Akun $cleanName berhasil didaftarkan."
-                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal mendaftarkan pengguna."
                                         }
@@ -633,19 +639,19 @@ class MainActivity : ComponentActivity() {
                                         try {
                                             if (judul.isBlank() || isi.isBlank()) {
                                                 statusMessage = "Judul dan isi pengumuman wajib diisi."
-                                                return@launch
+                                            } else {
+                                                db.collection("pengumuman").add(
+                                                    mapOf(
+                                                        "judul" to judul.trim(),
+                                                        "isi" to isi.trim(),
+                                                        "authorName" to activeUser.fullName,
+                                                        "authorRole" to activeUser.role.label,
+                                                        "createdAt" to System.currentTimeMillis()
+                                                    )
+                                                ).await()
+                                                statusMessage = "Pengumuman dipublikasikan."
+                                                loadAllSessionData(activeUser)
                                             }
-                                            db.collection("pengumuman").add(
-                                                mapOf(
-                                                    "judul" to judul.trim(),
-                                                    "isi" to isi.trim(),
-                                                    "authorName" to activeUser.fullName,
-                                                    "authorRole" to activeUser.role.label,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Pengumuman dipublikasikan."
-                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal menyimpan pengumuman."
                                         }
@@ -658,19 +664,19 @@ class MainActivity : ComponentActivity() {
                                                 siswaId.isBlank() || siswaNama.isBlank()
                                             ) {
                                                 statusMessage = "Lengkapi data absensi siswa."
-                                                return@launch
+                                            } else {
+                                                db.collection("absensi").add(
+                                                    mapOf(
+                                                        "tanggal" to tanggal.trim(),
+                                                        "kelas" to kelas.trim(),
+                                                        "siswaId" to siswaId.trim(),
+                                                        "siswaNama" to siswaNama.trim(),
+                                                        "status" to status.name
+                                                    )
+                                                ).await()
+                                                statusMessage = "Absensi tersimpan."
+                                                loadAllSessionData(activeUser)
                                             }
-                                            db.collection("absensi").add(
-                                                mapOf(
-                                                    "tanggal" to tanggal.trim(),
-                                                    "kelas" to kelas.trim(),
-                                                    "siswaId" to siswaId.trim(),
-                                                    "siswaNama" to siswaNama.trim(),
-                                                    "status" to status.name
-                                                )
-                                            ).await()
-                                            statusMessage = "Absensi tersimpan."
-                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal menyimpan absensi."
                                         }
@@ -684,20 +690,20 @@ class MainActivity : ComponentActivity() {
                                                 skor !in 0.0..100.0
                                             ) {
                                                 statusMessage = "Lengkapi data nilai dan pastikan skor 0 - 100."
-                                                return@launch
+                                            } else {
+                                                db.collection("nilai").add(
+                                                    mapOf(
+                                                        "kelas" to kelas.trim(),
+                                                        "mapel" to mapel.trim(),
+                                                        "siswaId" to siswaId.trim(),
+                                                        "siswaNama" to siswaNama.trim(),
+                                                        "jenisPenilaian" to jenisPenilaian.trim(),
+                                                        "skor" to skor
+                                                    )
+                                                ).await()
+                                                statusMessage = "Nilai tersimpan."
+                                                loadAllSessionData(activeUser)
                                             }
-                                            db.collection("nilai").add(
-                                                mapOf(
-                                                    "kelas" to kelas.trim(),
-                                                    "mapel" to mapel.trim(),
-                                                    "siswaId" to siswaId.trim(),
-                                                    "siswaNama" to siswaNama.trim(),
-                                                    "jenisPenilaian" to jenisPenilaian.trim(),
-                                                    "skor" to skor
-                                                )
-                                            ).await()
-                                            statusMessage = "Nilai tersimpan."
-                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal menyimpan nilai."
                                         }
