@@ -30,11 +30,17 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.ktx.firestore
 import com.google.firebase.ktx.Firebase
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import pancawati.sdn.model.*
 import pancawati.sdn.ui.LoginScreen
 import pancawati.sdn.ui.MainAppScreen
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : ComponentActivity() {
 
@@ -47,7 +53,13 @@ class MainActivity : ComponentActivity() {
     companion object {
         private const val PREFS_NAME = "pancawati_auth_prefs"
         private const val KEY_EMAIL_FOR_LINK = "email_for_signin_link"
+        private const val KEY_APPS_SCRIPT_URL = "apps_script_web_app_url"
         private const val AUTH_LINK_BASE_URL = "https://sdn-pancawati.firebaseapp.com/login"
+        private const val APPS_SCRIPT_SECRET = "PANCAWATI_SDN_REKAP_2026"
+
+        private const val PRIORITY_ADMIN_USERNAME = "admin"
+        private const val PRIORITY_ADMIN_EMAIL = "sdnpancawatiku@gmail.com"
+        private const val PRIORITY_ADMIN_PASSWORD = "naura2017"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -77,14 +89,74 @@ class MainActivity : ComponentActivity() {
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var infoMessage by remember { mutableStateOf<String?>(null) }
                 var statusMessage by remember { mutableStateOf<String?>(null) }
+                var appsScriptUrl by remember { mutableStateOf(getSavedAppsScriptUrl()) }
 
                 var currentUser by remember { mutableStateOf<RegisteredUser?>(null) }
                 var registeredUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
+                var wargaPiketList by remember { mutableStateOf<List<WargaPiketItem>>(emptyList()) }
+                var eskulList by remember { mutableStateOf<List<EskulItem>>(emptyList()) }
+                var madingList by remember { mutableStateOf<List<MadingItem>>(emptyList()) }
                 var pengumumanList by remember { mutableStateOf<List<PengumumanItem>>(emptyList()) }
+                var belajarDaringList by remember { mutableStateOf<List<BelajarDaringItem>>(emptyList()) }
+                var perpustakaanList by remember { mutableStateOf<List<PerpustakaanItem>>(emptyList()) }
+                var ulanganUanList by remember { mutableStateOf<List<UlanganUanItem>>(emptyList()) }
                 var absensiList by remember { mutableStateOf<List<AbsensiItem>>(emptyList()) }
                 var nilaiList by remember { mutableStateOf<List<NilaiItem>>(emptyList()) }
+                var bansosList by remember { mutableStateOf<List<BansosItem>>(emptyList()) }
 
-                fun parseRole(rawRole: String): UserRole {
+                suspend fun postRekapRow(
+                    scriptUrl: String,
+                    modul: String,
+                    actor: RegisteredUser,
+                    kelas: String,
+                    judulOrNama: String,
+                    detailOrStatus: String
+                ) = withContext(Dispatchers.IO) {
+                    val cleanUrl = scriptUrl.trim()
+                    require(cleanUrl.startsWith("https://")) {
+                        "URL Google Apps Script belum diisi atau tidak valid."
+                    }
+                    val body = JSONObject().apply {
+                        put("secretKey", APPS_SCRIPT_SECRET)
+                        put("modul", modul)
+                        put("actorName", actor.fullName)
+                        put("actorRole", actor.role.label)
+                        put("kelas", kelas)
+                        put("judulOrNama", judulOrNama)
+                        put("detailOrStatus", detailOrStatus)
+                    }.toString()
+
+                    val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"
+                        connectTimeout = 15000
+                        readTimeout = 15000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+                    }
+                    try {
+                        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
+                            writer.write(body)
+                            writer.flush()
+                        }
+                        val code = conn.responseCode
+                        require(code in 200..299) { "Apps Script merespons HTTP $code" }
+                    } finally {
+                        conn.disconnect()
+                    }
+                }
+
+                fun isPriorityAdminCredential(identifier: String, rawPassword: String): Boolean {
+                    val cleanId = identifier.trim().lowercase()
+                    val isAdminId = cleanId == PRIORITY_ADMIN_USERNAME || cleanId == PRIORITY_ADMIN_EMAIL
+                    return isAdminId && rawPassword == PRIORITY_ADMIN_PASSWORD
+                }
+
+                fun parseRole(rawRole: String, email: String, username: String): UserRole {
+                    val cleanEmail = email.trim().lowercase()
+                    val cleanUsername = username.trim().lowercase()
+                    if (cleanEmail == PRIORITY_ADMIN_EMAIL || cleanUsername == PRIORITY_ADMIN_USERNAME) {
+                        return UserRole.ADMIN_UTAMA
+                    }
                     return UserRole.entries.firstOrNull {
                         it.name.equals(rawRole.trim(), ignoreCase = true)
                     } ?: UserRole.SISWA
@@ -102,10 +174,54 @@ class MainActivity : ComponentActivity() {
                 suspend fun refreshSessionData(user: RegisteredUser?) {
                     if (user == null || !user.isActive) {
                         registeredUsers = emptyList()
+                        wargaPiketList = emptyList()
+                        eskulList = emptyList()
+                        madingList = emptyList()
                         pengumumanList = emptyList()
+                        belajarDaringList = emptyList()
+                        perpustakaanList = emptyList()
+                        ulanganUanList = emptyList()
                         absensiList = emptyList()
                         nilaiList = emptyList()
+                        bansosList = emptyList()
                         return
+                    }
+
+                    val wargaSnap = db.collection("warga_piket").limit(50).get().await()
+                    wargaPiketList = wargaSnap.documents.map { doc ->
+                        WargaPiketItem(
+                            id = doc.id,
+                            hari = doc.getString("hari").orEmpty(),
+                            namaPetugas = doc.getString("namaPetugas").orEmpty(),
+                            jabatan = doc.getString("jabatan").orEmpty(),
+                            tugasPiket = doc.getString("tugasPiket").orEmpty()
+                        )
+                    }
+
+                    val eskulSnap = db.collection("eskul").limit(50).get().await()
+                    eskulList = eskulSnap.documents.map { doc ->
+                        EskulItem(
+                            id = doc.id,
+                            namaEskul = doc.getString("namaEskul").orEmpty(),
+                            pembina = doc.getString("pembina").orEmpty(),
+                            jadwal = doc.getString("jadwal").orEmpty(),
+                            keterangan = doc.getString("keterangan").orEmpty()
+                        )
+                    }
+
+                    val madingSnap = db.collection("mading")
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(50)
+                        .get()
+                        .await()
+                    madingList = madingSnap.documents.map { doc ->
+                        MadingItem(
+                            id = doc.id,
+                            judul = doc.getString("judul").orEmpty(),
+                            karyaOleh = doc.getString("karyaOleh").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            isi = doc.getString("isi").orEmpty()
+                        )
                     }
 
                     val pengumumanSnap = db.collection("pengumuman")
@@ -123,27 +239,59 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    val daringSnap = if (user.role == UserRole.SISWA && user.kelas.isNotBlank()) {
+                        db.collection("belajar_daring").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                    } else {
+                        db.collection("belajar_daring").limit(50).get().await()
+                    }
+                    belajarDaringList = daringSnap.documents.map { doc ->
+                        BelajarDaringItem(
+                            id = doc.id,
+                            kelas = doc.getString("kelas").orEmpty(),
+                            mapel = doc.getString("mapel").orEmpty(),
+                            judulMateri = doc.getString("judulMateri").orEmpty(),
+                            tautanAtauTugas = doc.getString("tautanAtauTugas").orEmpty(),
+                            guruNama = doc.getString("guruNama").orEmpty()
+                        )
+                    }
+
+                    val perpusSnap = db.collection("perpustakaan").limit(50).get().await()
+                    perpustakaanList = perpusSnap.documents.map { doc ->
+                        PerpustakaanItem(
+                            id = doc.id,
+                            kodeBuku = doc.getString("kodeBuku").orEmpty(),
+                            judulBuku = doc.getString("judulBuku").orEmpty(),
+                            penulis = doc.getString("penulis").orEmpty(),
+                            kategori = doc.getString("kategori").orEmpty(),
+                            statusTersedia = doc.getString("statusTersedia").orEmpty().ifBlank { "Tersedia" }
+                        )
+                    }
+
+                    val ujianSnap = if (user.role == UserRole.SISWA && user.kelas.isNotBlank()) {
+                        db.collection("ulangan_uan").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                    } else {
+                        db.collection("ulangan_uan").limit(50).get().await()
+                    }
+                    ulanganUanList = ujianSnap.documents.map { doc ->
+                        UlanganUanItem(
+                            id = doc.id,
+                            kelas = doc.getString("kelas").orEmpty(),
+                            mapel = doc.getString("mapel").orEmpty(),
+                            jenisUjian = doc.getString("jenisUjian").orEmpty(),
+                            tanggalWaktu = doc.getString("tanggalWaktu").orEmpty(),
+                            tautanAtauRuang = doc.getString("tautanAtauRuang").orEmpty()
+                        )
+                    }
+
                     val absensiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
-                            db.collection("absensi")
-                                .orderBy("tanggal", Query.Direction.DESCENDING)
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("absensi").orderBy("tanggal", Query.Direction.DESCENDING).limit(50).get().await()
                         }
                         UserRole.WALI_KELAS, UserRole.GURU -> {
-                            db.collection("absensi")
-                                .whereEqualTo("kelas", user.kelas)
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("absensi").whereEqualTo("kelas", user.kelas).limit(50).get().await()
                         }
                         else -> {
-                            db.collection("absensi")
-                                .whereEqualTo("siswaId", user.uid)
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("absensi").whereEqualTo("siswaId", user.uid).limit(50).get().await()
                         }
                     }
                     absensiList = absensiSnap.documents.map { doc ->
@@ -164,24 +312,13 @@ class MainActivity : ComponentActivity() {
 
                     val nilaiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
-                            db.collection("nilai")
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("nilai").limit(50).get().await()
                         }
                         UserRole.WALI_KELAS, UserRole.GURU -> {
-                            db.collection("nilai")
-                                .whereEqualTo("kelas", user.kelas)
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("nilai").whereEqualTo("kelas", user.kelas).limit(50).get().await()
                         }
                         else -> {
-                            db.collection("nilai")
-                                .whereEqualTo("siswaId", user.uid)
-                                .limit(50)
-                                .get()
-                                .await()
+                            db.collection("nilai").whereEqualTo("siswaId", user.uid).limit(50).get().await()
                         }
                     }
                     nilaiList = nilaiSnap.documents.map { doc ->
@@ -196,18 +333,34 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    val bansosSnap = if (user.role == UserRole.SISWA) {
+                        db.collection("bansos").whereEqualTo("siswaId", user.uid).limit(50).get().await()
+                    } else {
+                        db.collection("bansos").limit(50).get().await()
+                    }
+                    bansosList = bansosSnap.documents.map { doc ->
+                        BansosItem(
+                            id = doc.id,
+                            program = doc.getString("program").orEmpty(),
+                            siswaId = doc.getString("siswaId").orEmpty(),
+                            siswaNama = doc.getString("siswaNama").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            statusPenyaluran = doc.getString("statusPenyaluran").orEmpty(),
+                            catatan = doc.getString("catatan").orEmpty()
+                        )
+                    }
+
                     if (user.role == UserRole.ADMIN_UTAMA) {
-                        val usersSnap = db.collection("users")
-                            .limit(100)
-                            .get()
-                            .await()
+                        val usersSnap = db.collection("users").limit(100).get().await()
                         registeredUsers = usersSnap.documents.map { doc ->
+                            val docEmail = doc.getString("email").orEmpty()
+                            val docUsername = doc.getString("username").orEmpty()
                             RegisteredUser(
                                 uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
                                 fullName = doc.getString("fullName").orEmpty(),
-                                username = doc.getString("username").orEmpty(),
-                                email = doc.getString("email").orEmpty(),
-                                role = parseRole(doc.getString("role").orEmpty()),
+                                username = docUsername,
+                                email = docEmail,
+                                role = parseRole(doc.getString("role").orEmpty(), docEmail, docUsername),
                                 kelas = doc.getString("kelas").orEmpty(),
                                 isActive = doc.getBoolean("isActive") ?: true
                             )
@@ -227,39 +380,57 @@ class MainActivity : ComponentActivity() {
                     fallbackName: String,
                     fallbackUsername: String
                 ): RegisteredUser {
+                    val cleanEmail = fallbackEmail.trim().lowercase()
+                    val cleanFallbackUsername = fallbackUsername.trim().lowercase()
+                        .ifBlank { cleanEmail.substringBefore("@") }
+                    val resolvedRole = parseRole("", cleanEmail, cleanFallbackUsername)
+                    val resolvedName = if (resolvedRole == UserRole.ADMIN_UTAMA) {
+                        fallbackName.ifBlank { "Admin Utama SDN Pancawati" }
+                    } else {
+                        fallbackName.ifBlank { cleanEmail.substringBefore("@") }
+                    }
+
                     val docRef = db.collection("users").document(uid)
                     val snap = docRef.get().await()
                     if (snap.exists()) {
                         val isActive = snap.getBoolean("isActive") ?: true
                         val existingUsername = snap.getString("username").orEmpty()
                         val cleanUsername = if (existingUsername.isBlank()) {
-                            fallbackUsername.lowercase()
+                            if (resolvedRole == UserRole.ADMIN_UTAMA) PRIORITY_ADMIN_USERNAME else cleanFallbackUsername
                         } else {
                             existingUsername
                         }
+                        val existingEmail = snap.getString("email").orEmpty().ifBlank { cleanEmail }
+                        val role = parseRole(snap.getString("role").orEmpty(), existingEmail, cleanUsername)
                         val user = RegisteredUser(
                             uid = uid,
-                            fullName = snap.getString("fullName").orEmpty().ifBlank { fallbackName },
+                            fullName = snap.getString("fullName").orEmpty().ifBlank { resolvedName },
                             username = cleanUsername,
-                            email = snap.getString("email").orEmpty().ifBlank { fallbackEmail },
-                            role = parseRole(snap.getString("role").orEmpty()),
+                            email = existingEmail,
+                            role = role,
                             kelas = snap.getString("kelas").orEmpty(),
                             isActive = isActive
                         )
                         if (existingUsername.isBlank() && cleanUsername.isNotBlank()) {
                             docRef.update("username", cleanUsername).await()
                         }
+                        if (role == UserRole.ADMIN_UTAMA && snap.getString("role") != UserRole.ADMIN_UTAMA.name) {
+                            docRef.update("role", UserRole.ADMIN_UTAMA.name).await()
+                        }
                         return user
                     }
 
-                    val generatedUsername = fallbackUsername.lowercase()
-                        .ifBlank { fallbackEmail.substringBefore("@").lowercase() }
+                    val finalUsername = if (resolvedRole == UserRole.ADMIN_UTAMA) {
+                        PRIORITY_ADMIN_USERNAME
+                    } else {
+                        cleanFallbackUsername
+                    }
                     val newProfile = RegisteredUser(
                         uid = uid,
-                        fullName = fallbackName.ifBlank { fallbackEmail.substringBefore("@") },
-                        username = generatedUsername,
-                        email = fallbackEmail,
-                        role = UserRole.SISWA,
+                        fullName = resolvedName,
+                        username = finalUsername,
+                        email = cleanEmail,
+                        role = resolvedRole,
                         kelas = "",
                         isActive = true
                     )
@@ -321,13 +492,14 @@ class MainActivity : ComponentActivity() {
                         if (doc.exists()) {
                             val isActive = doc.getBoolean("isActive") ?: true
                             if (isActive) {
+                                val docEmail = doc.getString("email").orEmpty().ifBlank { firebaseUser.email.orEmpty() }
+                                val docUsername = doc.getString("username").orEmpty()
                                 val loaded = RegisteredUser(
                                     uid = firebaseUser.uid,
                                     fullName = doc.getString("fullName").orEmpty(),
-                                    username = doc.getString("username").orEmpty(),
-                                    email = doc.getString("email").orEmpty()
-                                        .ifBlank { firebaseUser.email.orEmpty() },
-                                    role = parseRole(doc.getString("role").orEmpty()),
+                                    username = docUsername,
+                                    email = docEmail,
+                                    role = parseRole(doc.getString("role").orEmpty(), docEmail, docUsername),
                                     kelas = doc.getString("kelas").orEmpty(),
                                     isActive = true
                                 )
@@ -354,7 +526,7 @@ class MainActivity : ComponentActivity() {
                                 isLoading = isLoading,
                                 errorMessage = errorMessage,
                                 infoMessage = infoMessage,
-                                onLoginSubmit = { identifier, password ->
+                                onLoginSubmit = { identifier, rawPassword ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
@@ -362,15 +534,20 @@ class MainActivity : ComponentActivity() {
                                         statusMessage = null
                                         try {
                                             val cleanId = identifier.trim()
-                                            if (cleanId.isBlank() || password.isBlank()) {
+                                            if (cleanId.isBlank() || rawPassword.isBlank()) {
                                                 errorMessage = "Username/email dan password wajib diisi."
                                             } else {
+                                                val lowerId = cleanId.lowercase()
+                                                val isAdminAttempt = lowerId == PRIORITY_ADMIN_USERNAME ||
+                                                    lowerId == PRIORITY_ADMIN_EMAIL
+
                                                 val emailToUse = if (cleanId.contains("@")) {
-                                                    cleanId.lowercase()
+                                                    lowerId
+                                                } else if (lowerId == PRIORITY_ADMIN_USERNAME) {
+                                                    PRIORITY_ADMIN_EMAIL
                                                 } else {
-                                                    val normalizedUsername = cleanId.lowercase()
                                                     val snap = db.collection("users")
-                                                        .whereEqualTo("username", normalizedUsername)
+                                                        .whereEqualTo("username", lowerId)
                                                         .limit(1)
                                                         .get()
                                                         .await()
@@ -382,22 +559,39 @@ class MainActivity : ComponentActivity() {
                                                             .await()
                                                             .documents
                                                             .firstOrNull()
-                                                    matchedDoc?.getString("email").orEmpty().trim()
+                                                    matchedDoc?.getString("email").orEmpty().trim().lowercase()
                                                 }
 
                                                 if (emailToUse.isBlank()) {
                                                     errorMessage = "Username atau email tidak ditemukan."
                                                 } else {
-                                                    val authResult = auth.signInWithEmailAndPassword(
-                                                        emailToUse,
-                                                        password
-                                                    ).await()
+                                                    val authResult = try {
+                                                        auth.signInWithEmailAndPassword(emailToUse, rawPassword).await()
+                                                    } catch (signInEx: Exception) {
+                                                        if (isPriorityAdminCredential(cleanId, rawPassword)) {
+                                                            auth.createUserWithEmailAndPassword(
+                                                                PRIORITY_ADMIN_EMAIL,
+                                                                PRIORITY_ADMIN_PASSWORD
+                                                            ).await()
+                                                        } else {
+                                                            throw signInEx
+                                                        }
+                                                    }
+
                                                     val uid = authResult.user?.uid.orEmpty()
                                                     val signedInUser = resolveOrCreateUserProfile(
                                                         uid = uid,
                                                         fallbackEmail = emailToUse,
-                                                        fallbackName = authResult.user?.displayName.orEmpty(),
-                                                        fallbackUsername = cleanId
+                                                        fallbackName = if (isAdminAttempt) {
+                                                            "Admin Utama SDN Pancawati"
+                                                        } else {
+                                                            authResult.user?.displayName.orEmpty()
+                                                        },
+                                                        fallbackUsername = if (isAdminAttempt) {
+                                                            PRIORITY_ADMIN_USERNAME
+                                                        } else {
+                                                            cleanId
+                                                        }
                                                     )
 
                                                     if (!signedInUser.isActive) {
@@ -452,8 +646,7 @@ class MainActivity : ComponentActivity() {
                                                 val authResult = auth.signInWithCredential(firebaseCredential).await()
                                                 val fbUser = authResult.user
                                                 val uid = fbUser?.uid.orEmpty()
-                                                val email = googleIdTokenCredential.id
-                                                    .ifBlank { fbUser?.email.orEmpty() }
+                                                val email = googleIdTokenCredential.id.ifBlank { fbUser?.email.orEmpty() }
                                                 val displayName = googleIdTokenCredential.displayName
                                                     .orEmpty()
                                                     .ifBlank { fbUser?.displayName.orEmpty() }
@@ -495,11 +688,7 @@ class MainActivity : ComponentActivity() {
                                                 val actionCodeSettings = ActionCodeSettings.newBuilder()
                                                     .setUrl("$AUTH_LINK_BASE_URL?email=$cleanEmail")
                                                     .setHandleCodeInApp(true)
-                                                    .setAndroidPackageName(
-                                                        packageName,
-                                                        true,
-                                                        null
-                                                    )
+                                                    .setAndroidPackageName(packageName, true, null)
                                                     .build()
 
                                                 auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings).await()
@@ -537,10 +726,7 @@ class MainActivity : ComponentActivity() {
                                                 if (!existingUsername.isEmpty) {
                                                     errorMessage = "Username sudah digunakan, pilih username lain."
                                                 } else {
-                                                    val created = auth.createUserWithEmailAndPassword(
-                                                        cleanEmail,
-                                                        password
-                                                    ).await()
+                                                    val created = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
                                                     val uid = created.user?.uid.orEmpty()
                                                     val newStudent = RegisteredUser(
                                                         uid = uid,
@@ -582,10 +768,47 @@ class MainActivity : ComponentActivity() {
                             MainAppScreen(
                                 currentUser = activeUser,
                                 registeredUsers = registeredUsers,
+                                wargaPiketList = wargaPiketList,
+                                eskulList = eskulList,
+                                madingList = madingList,
                                 pengumumanList = pengumumanList,
+                                belajarDaringList = belajarDaringList,
+                                perpustakaanList = perpustakaanList,
+                                ulanganUanList = ulanganUanList,
                                 absensiList = absensiList,
                                 nilaiList = nilaiList,
+                                bansosList = bansosList,
+                                appsScriptUrl = appsScriptUrl,
                                 statusMessage = statusMessage,
+                                onSaveAppsScriptUrl = { newUrl ->
+                                    val clean = newUrl.trim()
+                                    saveAppsScriptUrl(clean)
+                                    appsScriptUrl = clean
+                                    statusMessage = "URL Google Apps Script tersimpan."
+                                },
+                                onExportModuleToSheet = { modul, rows ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (rows.isEmpty()) {
+                                                statusMessage = "Tidak ada data $modul untuk direkap."
+                                            } else {
+                                                rows.forEach { (judul, detail) ->
+                                                    postRekapRow(
+                                                        scriptUrl = appsScriptUrl,
+                                                        modul = modul,
+                                                        actor = activeUser,
+                                                        kelas = activeUser.kelas,
+                                                        judulOrNama = judul,
+                                                        detailOrStatus = detail
+                                                    )
+                                                }
+                                                statusMessage = "Rekap $modul (${rows.size} baris) terkirim ke Spreadsheet."
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal merekap ke Spreadsheet."
+                                        }
+                                    }
+                                },
                                 onRegisterUser = { fullName, username, email, password, role, kelas ->
                                     lifecycleScope.launch {
                                         try {
@@ -597,10 +820,7 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 statusMessage = "Data pendaftaran pengguna belum lengkap."
                                             } else {
-                                                val created = auth.createUserWithEmailAndPassword(
-                                                    cleanEmail,
-                                                    password
-                                                ).await()
+                                                val created = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
                                                 val uid = created.user?.uid.orEmpty()
                                                 db.collection("users").document(uid).set(
                                                     mapOf(
@@ -634,6 +854,104 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onUpdateSelfProfile = { newName, newKelas ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val cleanName = newName.trim()
+                                            val cleanKelas = newKelas.trim()
+                                            if (cleanName.isBlank()) {
+                                                statusMessage = "Nama lengkap tidak boleh kosong."
+                                            } else {
+                                                db.collection("users").document(activeUser.uid)
+                                                    .update(mapOf("fullName" to cleanName, "kelas" to cleanKelas))
+                                                    .await()
+                                                val updated = activeUser.copy(fullName = cleanName, kelas = cleanKelas)
+                                                currentUser = updated
+                                                statusMessage = "Profil berhasil diperbarui."
+                                                loadAllSessionData(updated)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal memperbarui profil."
+                                        }
+                                    }
+                                },
+                                onCreateWargaPiket = { hari, namaPetugas, jabatan, tugasPiket ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (hari.isBlank() || namaPetugas.isBlank()) {
+                                                statusMessage = "Hari dan nama petugas wajib diisi."
+                                            } else {
+                                                db.collection("warga_piket").add(
+                                                    mapOf(
+                                                        "hari" to hari.trim(),
+                                                        "namaPetugas" to namaPetugas.trim(),
+                                                        "jabatan" to jabatan.trim(),
+                                                        "tugasPiket" to tugasPiket.trim()
+                                                    )
+                                                ).await()
+                                                if (appsScriptUrl.isNotBlank()) {
+                                                    runCatching {
+                                                        postRekapRow(appsScriptUrl, "Warga_Piket", activeUser, jabatan, namaPetugas, "${hari.trim()} - ${tugasPiket.trim()}")
+                                                    }
+                                                }
+                                                statusMessage = "Data warga & piket tersimpan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan warga & piket."
+                                        }
+                                    }
+                                },
+                                onCreateEskul = { namaEskul, pembina, jadwal, keterangan ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (namaEskul.isBlank() || jadwal.isBlank()) {
+                                                statusMessage = "Nama eskul dan jadwal wajib diisi."
+                                            } else {
+                                                db.collection("eskul").add(
+                                                    mapOf(
+                                                        "namaEskul" to namaEskul.trim(),
+                                                        "pembina" to pembina.trim(),
+                                                        "jadwal" to jadwal.trim(),
+                                                        "keterangan" to keterangan.trim()
+                                                    )
+                                                ).await()
+                                                if (appsScriptUrl.isNotBlank()) {
+                                                    runCatching {
+                                                        postRekapRow(appsScriptUrl, "Eskul", activeUser, "", namaEskul, "Pembina: ${pembina.trim()} | ${jadwal.trim()}")
+                                                    }
+                                                }
+                                                statusMessage = "Data eskul tersimpan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan eskul."
+                                        }
+                                    }
+                                },
+                                onCreateMading = { judul, karyaOleh, kelas, isi ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (judul.isBlank() || isi.isBlank()) {
+                                                statusMessage = "Judul dan isi karya mading wajib diisi."
+                                            } else {
+                                                db.collection("mading").add(
+                                                    mapOf(
+                                                        "judul" to judul.trim(),
+                                                        "karyaOleh" to karyaOleh.trim().ifBlank { activeUser.fullName },
+                                                        "kelas" to kelas.trim(),
+                                                        "isi" to isi.trim(),
+                                                        "createdAt" to System.currentTimeMillis()
+                                                    )
+                                                ).await()
+                                                statusMessage = "Karya mading dipasang."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal memasang karya mading."
+                                        }
+                                    }
+                                },
                                 onCreatePengumuman = { judul, isi ->
                                     lifecycleScope.launch {
                                         try {
@@ -657,6 +975,75 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onCreateBelajarDaring = { kelas, mapel, judulMateri, tautanAtauTugas ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (kelas.isBlank() || mapel.isBlank() || judulMateri.isBlank()) {
+                                                statusMessage = "Kelas, mapel, dan judul materi wajib diisi."
+                                            } else {
+                                                db.collection("belajar_daring").add(
+                                                    mapOf(
+                                                        "kelas" to kelas.trim(),
+                                                        "mapel" to mapel.trim(),
+                                                        "judulMateri" to judulMateri.trim(),
+                                                        "tautanAtauTugas" to tautanAtauTugas.trim(),
+                                                        "guruNama" to activeUser.fullName
+                                                    )
+                                                ).await()
+                                                statusMessage = "Materi belajar daring terkirim."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan materi daring."
+                                        }
+                                    }
+                                },
+                                onCreatePerpustakaan = { kodeBuku, judulBuku, penulis, kategori ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (kodeBuku.isBlank() || judulBuku.isBlank()) {
+                                                statusMessage = "Kode buku dan judul buku wajib diisi."
+                                            } else {
+                                                db.collection("perpustakaan").add(
+                                                    mapOf(
+                                                        "kodeBuku" to kodeBuku.trim(),
+                                                        "judulBuku" to judulBuku.trim(),
+                                                        "penulis" to penulis.trim(),
+                                                        "kategori" to kategori.trim(),
+                                                        "statusTersedia" to "Tersedia"
+                                                    )
+                                                ).await()
+                                                statusMessage = "Buku perpustakaan ditambahkan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menambah buku."
+                                        }
+                                    }
+                                },
+                                onCreateUlanganUan = { kelas, mapel, jenisUjian, tanggalWaktu, tautanAtauRuang ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (kelas.isBlank() || mapel.isBlank() || tanggalWaktu.isBlank()) {
+                                                statusMessage = "Kelas, mapel, dan waktu ujian wajib diisi."
+                                            } else {
+                                                db.collection("ulangan_uan").add(
+                                                    mapOf(
+                                                        "kelas" to kelas.trim(),
+                                                        "mapel" to mapel.trim(),
+                                                        "jenisUjian" to jenisUjian.trim(),
+                                                        "tanggalWaktu" to tanggalWaktu.trim(),
+                                                        "tautanAtauRuang" to tautanAtauRuang.trim()
+                                                    )
+                                                ).await()
+                                                statusMessage = "Jadwal ujian tersimpan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan jadwal ujian."
+                                        }
+                                    }
+                                },
                                 onCreateAbsensi = { tanggal, kelas, siswaId, siswaNama, status ->
                                     lifecycleScope.launch {
                                         try {
@@ -674,6 +1061,11 @@ class MainActivity : ComponentActivity() {
                                                         "status" to status.name
                                                     )
                                                 ).await()
+                                                if (appsScriptUrl.isNotBlank()) {
+                                                    runCatching {
+                                                        postRekapRow(appsScriptUrl, "Absensi", activeUser, kelas, siswaNama, "${tanggal.trim()} - ${status.label}")
+                                                    }
+                                                }
                                                 statusMessage = "Absensi tersimpan."
                                                 loadAllSessionData(activeUser)
                                             }
@@ -701,6 +1093,11 @@ class MainActivity : ComponentActivity() {
                                                         "skor" to skor
                                                     )
                                                 ).await()
+                                                if (appsScriptUrl.isNotBlank()) {
+                                                    runCatching {
+                                                        postRekapRow(appsScriptUrl, "Nilai", activeUser, kelas, siswaNama, "${mapel.trim()} (${jenisPenilaian.trim()}) = $skor")
+                                                    }
+                                                }
                                                 statusMessage = "Nilai tersimpan."
                                                 loadAllSessionData(activeUser)
                                             }
@@ -709,14 +1106,50 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onCreateBansos = { program, siswaId, siswaNama, kelas, statusPenyaluran, catatan ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (program.isBlank() || siswaNama.isBlank()) {
+                                                statusMessage = "Program dan nama siswa wajib diisi."
+                                            } else {
+                                                db.collection("bansos").add(
+                                                    mapOf(
+                                                        "program" to program.trim(),
+                                                        "siswaId" to siswaId.trim(),
+                                                        "siswaNama" to siswaNama.trim(),
+                                                        "kelas" to kelas.trim(),
+                                                        "statusPenyaluran" to statusPenyaluran.trim(),
+                                                        "catatan" to catatan.trim()
+                                                    )
+                                                ).await()
+                                                if (appsScriptUrl.isNotBlank()) {
+                                                    runCatching {
+                                                        postRekapRow(appsScriptUrl, "KIP_MBG_Bansos", activeUser, kelas, siswaNama, "${program.trim()} - ${statusPenyaluran.trim()}")
+                                                    }
+                                                }
+                                                statusMessage = "Data KIP/MBG/Bansos tersimpan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan data bantuan."
+                                        }
+                                    }
+                                },
                                 onLogout = {
                                     lifecycleScope.launch {
                                         auth.signOut()
                                         currentUser = null
                                         registeredUsers = emptyList()
+                                        wargaPiketList = emptyList()
+                                        eskulList = emptyList()
+                                        madingList = emptyList()
                                         pengumumanList = emptyList()
+                                        belajarDaringList = emptyList()
+                                        perpustakaanList = emptyList()
+                                        ulanganUanList = emptyList()
                                         absensiList = emptyList()
                                         nilaiList = emptyList()
+                                        bansosList = emptyList()
                                         statusMessage = null
                                         errorMessage = null
                                         infoMessage = null
@@ -760,5 +1193,18 @@ class MainActivity : ComponentActivity() {
             .edit()
             .remove(KEY_EMAIL_FOR_LINK)
             .apply()
+    }
+
+    private fun saveAppsScriptUrl(url: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_APPS_SCRIPT_URL, url)
+            .apply()
+    }
+
+    private fun getSavedAppsScriptUrl(): String {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_APPS_SCRIPT_URL, "")
+            .orEmpty()
     }
 }
