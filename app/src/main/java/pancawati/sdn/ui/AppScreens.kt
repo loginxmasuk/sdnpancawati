@@ -2,6 +2,7 @@ package pancawati.sdn.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -448,7 +449,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = jabatan, onValueChange = { jabatan = it }, label = { Text("Jabatan / Kelas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tugasPiket, onValueChange = { tugasPiket = it }, label = { Text("Tugas Piket") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = tugasPiket, onValueChange = { tugasPiket = it }, label = { Text("Tugas Piket") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -505,7 +506,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = jadwal, onValueChange = { jadwal = it }, label = { Text("Hari & Jam Latihan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = keterangan, onValueChange = { keterangan = it }, label = { Text("Keterangan / Peserta") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = keterangan, onValueChange = { keterangan = it }, label = { Text("Keterangan / Peserta") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -563,7 +564,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Karya Mading") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Karya Mading") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -606,7 +607,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = judul, onValueChange = { judul = it }, label = { Text("Judul Pengumuman") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Pengumuman") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Pengumuman") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -656,7 +657,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = judulMateri, onValueChange = { judulMateri = it }, label = { Text("Judul Materi / Tugas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tautanAtauTugas, onValueChange = { tautanAtauTugas = it }, label = { Text("Tautan Materi / Instruksi Tugas") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = tautanAtauTugas, onValueChange = { tautanAtauTugas = it }, label = { Text("Tautan Materi / Instruksi Tugas") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -765,7 +766,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = tanggalWaktu, onValueChange = { tanggalWaktu = it }, label = { Text("Tanggal & Jam Ujian") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tautanAtauRuang, onValueChange = { tautanAtauRuang = it }, label = { Text("Link Soal / Ruang Ujian") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = tautanAtauRuang, onValueChange = { tautanAtauRuang = it }, label = { Text("Link Soal / Ruang Ujian") }, minLines = 2, maxLines = 3, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
@@ -795,7 +796,7 @@ fun MainAppScreen(
             }
 
             AppModule.ABSENSI -> {
-                var tanggal by remember { mutableStateOf("2026-12-05") }
+                var tanggal by remember { mutableStateOf("2026-12-06") }
                 var kelas by remember { mutableStateOf(if (currentUser.role == UserRole.WALI_KELAS) currentUser.kelas else "") }
                 var siswaId by remember { mutableStateOf("") }
                 var siswaNama by remember { mutableStateOf("") }
@@ -816,8 +817,8 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        AttendanceStatus.entries.forEach { st ->
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        items(AttendanceStatus.entries) { st ->
                                             FilterChip(
                                                 selected = status == st,
                                                 onClick = { status = st },
@@ -951,7 +952,7 @@ fun MainAppScreen(
                                     Spacer(modifier = Modifier.height(6.dp))
                                     OutlinedTextField(value = statusPenyaluran, onValueChange = { statusPenyaluran = it }, label = { Text("Status Penyaluran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = catatan, onValueChange = { catatan = it }, label = { Text("Catatan") }, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = catatan, onValueChange = { catatan = it }, label = { Text("Catatan") }, minLines = 2, maxLines = 3, modifier = Modifier.fillMaxWidth())
                                     Spacer(modifier = Modifier.height(8.dp))
                                     Button(
                                         onClick = {
