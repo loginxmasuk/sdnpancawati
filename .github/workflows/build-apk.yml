@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,8 +65,15 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - name: Prepare APK Asset
+        run: cp app/build/outputs/apk/debug/app-debug.apk SDN-PANCAWATI.apk
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
         with:
-          name: SDN-PANCAWATI-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: v1.0-${{ github.run_number }}
+          name: SDN PANCAWATI v1.0 (Build #${{ github.run_number }})
+          files: SDN-PANCAWATI.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
