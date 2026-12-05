@@ -4,7 +4,6 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
-        android:name=".PancawatiApplication"
         android:allowBackup="false"
         android:icon="@mipmap/icon"
         android:label="SDN PANCAWATI"
@@ -24,8 +23,8 @@
 
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
+                <category android:name="android:category.DEFAULT" />
+                <category android:name="android:category.BROWSABLE" />
                 <data
                     android:scheme="https"
                     android:host="sdn-pancawati.firebaseapp.com" />
