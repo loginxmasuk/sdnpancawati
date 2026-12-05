@@ -14,8 +14,10 @@ import pancawati.sdn.model.*
 fun LoginScreen(
     isLoading: Boolean,
     errorMessage: String?,
+    infoMessage: String? = null,
     onLoginSubmit: (identifier: String, password: String) -> Unit,
     onGoogleLoginClick: () -> Unit,
+    onSendEmailLinkClick: (email: String) -> Unit,
     onStudentRegisterSubmit: (
         fullName: String,
         username: String,
@@ -25,8 +27,10 @@ fun LoginScreen(
     ) -> Unit
 ) {
     var isStudentRegisterMode by remember { mutableStateOf(false) }
+    var isEmailLinkMode by remember { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var emailLinkInput by remember { mutableStateOf("") }
 
     var studentName by remember { mutableStateOf("") }
     var studentUsername by remember { mutableStateOf("") }
@@ -62,59 +66,27 @@ fun LoginScreen(
                     modifier = Modifier.padding(12.dp)
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
+        }
+
+        if (!infoMessage.isNullOrBlank()) {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = infoMessage,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
             Spacer(modifier = Modifier.height(12.dp))
         }
 
-        if (!isStudentRegisterMode) {
-            OutlinedTextField(
-                value = identifier,
-                onValueChange = { identifier = it },
-                label = { Text("Username atau Email Terdaftar") },
-                singleLine = true,
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedTextField(
-                value = password,
-                onValueChange = { password = it },
-                label = { Text("Password") },
-                singleLine = true,
-                visualTransformation = PasswordVisualTransformation(),
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Button(
-                onClick = { onLoginSubmit(identifier, password) },
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(if (isLoading) "Memproses..." else "Masuk")
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedButton(
-                onClick = onGoogleLoginClick,
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Masuk dengan Google")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            TextButton(
-                onClick = { isStudentRegisterMode = true },
-                enabled = !isLoading,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Daftar Mandiri Siswa")
-            }
-        } else {
+        if (isStudentRegisterMode) {
             Text("Pendaftaran Mandiri Siswa", style = MaterialTheme.typography.titleMedium)
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -193,6 +165,107 @@ fun LoginScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Kembali ke Halaman Masuk")
+            }
+        } else if (isEmailLinkMode) {
+            Text("Masuk dengan Email Link", style = MaterialTheme.typography.titleMedium)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                "Kami akan mengirimkan tautan masuk ke email Anda. Buka tautan dari perangkat ini untuk masuk otomatis.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = emailLinkInput,
+                onValueChange = { emailLinkInput = it },
+                label = { Text("Alamat Email Terdaftar") },
+                singleLine = true,
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Button(
+                onClick = { onSendEmailLinkClick(emailLinkInput) },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isLoading) "Mengirim Tautan..." else "Kirim Email Link")
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            TextButton(
+                onClick = { isEmailLinkMode = false },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Kembali ke Login Password")
+            }
+        } else {
+            OutlinedTextField(
+                value = identifier,
+                onValueChange = { identifier = it },
+                label = { Text("Username atau Email Terdaftar") },
+                singleLine = true,
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedTextField(
+                value = password,
+                onValueChange = { password = it },
+                label = { Text("Password") },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Button(
+                onClick = { onLoginSubmit(identifier, password) },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isLoading) "Memproses..." else "Masuk")
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onGoogleLoginClick,
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Masuk dengan Google")
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            OutlinedButton(
+                onClick = {
+                    if (identifier.contains("@")) {
+                        emailLinkInput = identifier
+                    }
+                    isEmailLinkMode = true
+                },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Masuk dengan Email Link")
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            TextButton(
+                onClick = { isStudentRegisterMode = true },
+                enabled = !isLoading,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Daftar Mandiri Siswa")
             }
         }
     }
@@ -377,7 +450,7 @@ fun MainAppScreen(
             }
 
             "Absensi" -> {
-                var tanggal by remember { mutableStateOf("2026-12-04") }
+                var tanggal by remember { mutableStateOf("2026-12-05") }
                 var kelas by remember {
                     mutableStateOf(if (currentUser.role == UserRole.WALI_KELAS) currentUser.kelas else "")
                 }
