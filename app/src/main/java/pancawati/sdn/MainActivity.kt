@@ -1,16 +1,16 @@
 package pancawati.sdn
 
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -22,6 +22,7 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.appcheck.FirebaseAppCheck
 import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
 import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.ktx.auth
@@ -40,6 +41,14 @@ class MainActivity : ComponentActivity() {
     private lateinit var auth: FirebaseAuth
     private lateinit var db: FirebaseFirestore
     private lateinit var credentialManager: CredentialManager
+
+    private var pendingEmailLink by mutableStateOf<String?>(null)
+
+    companion object {
+        private const val PREFS_NAME = "pancawati_auth_prefs"
+        private const val KEY_EMAIL_FOR_LINK = "email_for_signin_link"
+        private const val AUTH_LINK_BASE_URL = "https://sdn-pancawati.firebaseapp.com/login"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,11 +69,13 @@ class MainActivity : ComponentActivity() {
         db = Firebase.firestore
         credentialManager = CredentialManager.create(this)
 
+        extractEmailLinkFromIntent(intent)
+
         setContent {
             MaterialTheme {
-                var isInitializing by remember { mutableStateOf(true) }
                 var isLoading by remember { mutableStateOf(false) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
+                var infoMessage by remember { mutableStateOf<String?>(null) }
                 var statusMessage by remember { mutableStateOf<String?>(null) }
 
                 var currentUser by remember { mutableStateOf<RegisteredUser?>(null) }
@@ -257,36 +268,69 @@ class MainActivity : ComponentActivity() {
                     return newProfile
                 }
 
-                LaunchedEffect(Unit) {
+                LaunchedEffect(pendingEmailLink) {
+                    val emailLink = pendingEmailLink ?: return@LaunchedEffect
+                    isLoading = true
+                    errorMessage = null
                     try {
-                        val firebaseUser = auth.currentUser
-                        if (firebaseUser != null) {
-                            val doc = db.collection("users").document(firebaseUser.uid).get().await()
-                            if (doc.exists()) {
-                                val isActive = doc.getBoolean("isActive") ?: true
-                                if (isActive) {
-                                    val loaded = RegisteredUser(
-                                        uid = firebaseUser.uid,
-                                        fullName = doc.getString("fullName").orEmpty(),
-                                        username = doc.getString("username").orEmpty(),
-                                        email = doc.getString("email").orEmpty()
-                                            .ifBlank { firebaseUser.email.orEmpty() },
-                                        role = parseRole(doc.getString("role").orEmpty()),
-                                        kelas = doc.getString("kelas").orEmpty(),
-                                        isActive = true
-                                    )
-                                    currentUser = loaded
-                                    loadAllSessionData(loaded)
-                                } else {
-                                    auth.signOut()
-                                    errorMessage = "Akun sedang dinonaktifkan."
-                                }
+                        val savedEmail = getSavedEmailForLink().orEmpty().trim().lowercase()
+                        if (savedEmail.isBlank()) {
+                            errorMessage = "Email untuk verifikasi link tidak ditemukan di perangkat ini. Kirim ulang Email Link dari layar login."
+                            return@launch
+                        }
+                        val signInResult = auth.signInWithEmailLink(savedEmail, emailLink).await()
+                        clearSavedEmailForLink()
+                        val fbUser = signInResult.user
+                        val uid = fbUser?.uid.orEmpty()
+                        val email = fbUser?.email.orEmpty().ifBlank { savedEmail }
+                        val signedInUser = resolveOrCreateUserProfile(
+                            uid = uid,
+                            fallbackEmail = email,
+                            fallbackName = fbUser?.displayName.orEmpty(),
+                            fallbackUsername = email.substringBefore("@")
+                        )
+                        if (!signedInUser.isActive) {
+                            auth.signOut()
+                            errorMessage = "Akun Anda sedang dinonaktifkan."
+                            return@launch
+                        }
+                        currentUser = signedInUser
+                        infoMessage = null
+                        loadAllSessionData(signedInUser)
+                    } catch (e: Exception) {
+                        errorMessage = e.localizedMessage ?: "Gagal masuk melalui Email Link."
+                    } finally {
+                        pendingEmailLink = null
+                        isLoading = false
+                    }
+                }
+
+                LaunchedEffect(Unit) {
+                    val firebaseUser = auth.currentUser ?: return@LaunchedEffect
+                    try {
+                        val doc = db.collection("users").document(firebaseUser.uid).get().await()
+                        if (doc.exists()) {
+                            val isActive = doc.getBoolean("isActive") ?: true
+                            if (isActive) {
+                                val loaded = RegisteredUser(
+                                    uid = firebaseUser.uid,
+                                    fullName = doc.getString("fullName").orEmpty(),
+                                    username = doc.getString("username").orEmpty(),
+                                    email = doc.getString("email").orEmpty()
+                                        .ifBlank { firebaseUser.email.orEmpty() },
+                                    role = parseRole(doc.getString("role").orEmpty()),
+                                    kelas = doc.getString("kelas").orEmpty(),
+                                    isActive = true
+                                )
+                                currentUser = loaded
+                                loadAllSessionData(loaded)
+                            } else {
+                                auth.signOut()
+                                errorMessage = "Akun sedang dinonaktifkan."
                             }
                         }
                     } catch (e: Exception) {
-                        errorMessage = e.localizedMessage ?: "Gagal memuat sesi awal."
-                    } finally {
-                        isInitializing = false
+                        errorMessage = e.localizedMessage ?: "Gagal memuat sesi."
                     }
                 }
 
@@ -296,16 +340,16 @@ class MainActivity : ComponentActivity() {
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        if (isInitializing) {
-                            CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                        } else if (currentUser == null) {
+                        if (currentUser == null) {
                             LoginScreen(
                                 isLoading = isLoading,
                                 errorMessage = errorMessage,
+                                infoMessage = infoMessage,
                                 onLoginSubmit = { identifier, password ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
+                                        infoMessage = null
                                         statusMessage = null
                                         try {
                                             val cleanId = identifier.trim()
@@ -370,6 +414,7 @@ class MainActivity : ComponentActivity() {
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
+                                        infoMessage = null
                                         statusMessage = null
                                         try {
                                             val webClientId = getString(R.string.default_web_client_id)
@@ -428,10 +473,43 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onSendEmailLinkClick = { emailInput ->
+                                    lifecycleScope.launch {
+                                        isLoading = true
+                                        errorMessage = null
+                                        infoMessage = null
+                                        try {
+                                            val cleanEmail = emailInput.trim().lowercase()
+                                            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                                                errorMessage = "Masukkan alamat email yang valid."
+                                                return@launch
+                                            }
+
+                                            val actionCodeSettings = ActionCodeSettings.newBuilder()
+                                                .setUrl("$AUTH_LINK_BASE_URL?email=$cleanEmail")
+                                                .setHandleCodeInApp(true)
+                                                .setAndroidPackageName(
+                                                    packageName,
+                                                    true,
+                                                    null
+                                                )
+                                                .build()
+
+                                            auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings).await()
+                                            saveEmailForLink(cleanEmail)
+                                            infoMessage = "Tautan masuk telah dikirim ke $cleanEmail. Cek kotak masuk atau folder Spam lalu buka tautan tersebut."
+                                        } catch (e: Exception) {
+                                            errorMessage = e.localizedMessage ?: "Gagal mengirim Email Link."
+                                        } finally {
+                                            isLoading = false
+                                        }
+                                    }
+                                },
                                 onStudentRegisterSubmit = { fullName, username, email, password, kelas ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
+                                        infoMessage = null
                                         try {
                                             val cleanName = fullName.trim()
                                             val cleanUsername = username.trim().lowercase()
@@ -635,6 +713,7 @@ class MainActivity : ComponentActivity() {
                                         nilaiList = emptyList()
                                         statusMessage = null
                                         errorMessage = null
+                                        infoMessage = null
                                     }
                                 }
                             )
@@ -643,5 +722,37 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractEmailLinkFromIntent(intent)
+    }
+
+    private fun extractEmailLinkFromIntent(incomingIntent: Intent?) {
+        val link = incomingIntent?.data?.toString()
+        if (!link.isNullOrBlank() && auth.isSignInWithEmailLink(link)) {
+            pendingEmailLink = link
+        }
+    }
+
+    private fun saveEmailForLink(email: String) {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putString(KEY_EMAIL_FOR_LINK, email)
+            .apply()
+    }
+
+    private fun getSavedEmailForLink(): String? {
+        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_EMAIL_FOR_LINK, null)
+    }
+
+    private fun clearSavedEmailForLink() {
+        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .remove(KEY_EMAIL_FOR_LINK)
+            .apply()
     }
 }
