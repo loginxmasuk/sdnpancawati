@@ -119,6 +119,8 @@ data class UlanganUanItem(
 data class AbsensiItem(
     val id: String = "",
     val tanggal: String = "",
+    val jamMasuk: String = "",
+    val cycleKey: String = "",
     val kelas: String = "",
     val siswaId: String = "",
     val siswaNama: String = "",
