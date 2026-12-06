@@ -62,6 +62,9 @@ import pancawati.sdn.ui.PancawatiTheme
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
@@ -269,11 +272,15 @@ class MainActivity : ComponentActivity() {
                         .get()
                         .await()
                     madingList = madingSnap.documents.map { doc ->
+                        val kelasVal = doc.getString("kelas").orEmpty()
                         MadingItem(
                             id = doc.id,
+                            kategori = doc.getString("kategori").orEmpty().ifBlank {
+                                if (kelasVal.isBlank()) "Mading Sekolah" else "Mading Kelas"
+                            },
                             judul = doc.getString("judul").orEmpty(),
                             karyaOleh = doc.getString("karyaOleh").orEmpty(),
-                            kelas = doc.getString("kelas").orEmpty(),
+                            kelas = kelasVal,
                             isi = doc.getString("isi").orEmpty()
                         )
                     }
@@ -346,17 +353,10 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    val absensiSnap = when (user.role) {
-                        UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
-                            db.collection("absensi").orderBy("tanggal", Query.Direction.DESCENDING).limit(30).get().await()
-                        }
-                        UserRole.WALI_KELAS, UserRole.GURU -> {
-                            db.collection("absensi").whereEqualTo("kelas", user.kelas).limit(30).get().await()
-                        }
-                        else -> {
-                            db.collection("absensi").whereEqualTo("siswaId", user.uid).limit(30).get().await()
-                        }
-                    }
+                    val absensiSnap = db.collection("absensi")
+                        .limit(30)
+                        .get()
+                        .await()
                     absensiList = absensiSnap.documents.map { doc ->
                         val rawStatus = doc.getString("status").orEmpty()
                         val parsedStatus = AttendanceStatus.entries.firstOrNull {
@@ -371,7 +371,7 @@ class MainActivity : ComponentActivity() {
                             siswaNama = doc.getString("siswaNama").orEmpty(),
                             status = parsedStatus
                         )
-                    }
+                    }.sortedByDescending { it.tanggal }
 
                     val nilaiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
@@ -1105,22 +1105,32 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onCreateMading = { judul, karyaOleh, kelas, isi ->
+                                onCreateMading = { kategori, judul, karyaOleh, kelas, isi ->
                                     lifecycleScope.launch {
                                         try {
+                                            val cleanKategori = kategori.trim().ifBlank { "Mading Sekolah" }
+                                            val cleanKelas = if (cleanKategori == "Mading Kelas") {
+                                                kelas.trim().ifBlank { activeUser.kelas }
+                                            } else {
+                                                kelas.trim()
+                                            }
                                             if (judul.isBlank() || isi.isBlank()) {
                                                 statusMessage = "Judul dan isi karya mading wajib diisi."
+                                            } else if (cleanKategori == "Mading Kelas" && cleanKelas.isBlank()) {
+                                                statusMessage = "Nama kelas wajib diisi untuk Mading Kelas."
                                             } else {
                                                 db.collection("mading").add(
                                                     mapOf(
+                                                        "kategori" to cleanKategori,
                                                         "judul" to judul.trim(),
                                                         "karyaOleh" to karyaOleh.trim().ifBlank { activeUser.fullName },
-                                                        "kelas" to kelas.trim(),
+                                                        "kelas" to cleanKelas,
                                                         "isi" to isi.trim(),
+                                                        "authorUid" to activeUser.uid,
                                                         "createdAt" to System.currentTimeMillis()
                                                     )
                                                 ).await()
-                                                statusMessage = "Karya mading dipasang."
+                                                statusMessage = "$cleanKategori berhasil dipasang."
                                                 loadAllSessionData(activeUser)
                                             }
                                         } catch (e: Exception) {
@@ -1223,28 +1233,29 @@ class MainActivity : ComponentActivity() {
                                 onCreateAbsensi = { tanggal, kelas, siswaId, siswaNama, status ->
                                     lifecycleScope.launch {
                                         try {
-                                            if (tanggal.isBlank() || kelas.isBlank() ||
-                                                siswaId.isBlank() || siswaNama.isBlank()
-                                            ) {
-                                                statusMessage = "Lengkapi data absensi siswa."
-                                            } else {
-                                                db.collection("absensi").add(
-                                                    mapOf(
-                                                        "tanggal" to tanggal.trim(),
-                                                        "kelas" to kelas.trim(),
-                                                        "siswaId" to siswaId.trim(),
-                                                        "siswaNama" to siswaNama.trim(),
-                                                        "status" to status.name
-                                                    )
-                                                ).await()
-                                                if (appsScriptUrl.isNotBlank()) {
-                                                    runCatching {
-                                                        postRekapRow(appsScriptUrl, "Absensi", activeUser, kelas, siswaNama, "${tanggal.trim()} - ${status.label}")
-                                                    }
+                                            val todayDefault = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+                                            val finalTanggal = tanggal.trim().ifBlank { todayDefault }
+                                            val finalKelas = kelas.trim().ifBlank { activeUser.kelas.ifBlank { "Umum" } }
+                                            val finalSiswaId = siswaId.trim().ifBlank { activeUser.uid }
+                                            val finalSiswaNama = siswaNama.trim().ifBlank { activeUser.fullName }
+
+                                            db.collection("absensi").add(
+                                                mapOf(
+                                                    "tanggal" to finalTanggal,
+                                                    "kelas" to finalKelas,
+                                                    "siswaId" to finalSiswaId,
+                                                    "siswaNama" to finalSiswaNama,
+                                                    "status" to status.name,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            if (appsScriptUrl.isNotBlank()) {
+                                                runCatching {
+                                                    postRekapRow(appsScriptUrl, "Absensi", activeUser, finalKelas, finalSiswaNama, "$finalTanggal - ${status.label}")
                                                 }
-                                                statusMessage = "Absensi tersimpan."
-                                                loadAllSessionData(activeUser)
                                             }
+                                            statusMessage = "Absensi harian ($finalTanggal: ${status.label}) tersimpan."
+                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal menyimpan absensi."
                                         }
