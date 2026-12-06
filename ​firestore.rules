@@ -35,9 +35,9 @@ service cloud.firestore {
         : "";
     }
 
-    function isAdminUtama() {
+    function isAdmin() {
       return isSignedIn() && (
-        userRole() == "ADMIN_UTAMA" ||
+        (isActiveUser() && userRole() == "ADMIN_UTAMA") ||
         request.auth.token.email == "sdnpancawatiku@gmail.com"
       );
     }
@@ -50,26 +50,58 @@ service cloud.firestore {
       return isActiveUser() && userRole() == "WALI_KELAS";
     }
 
-    function isGuruOrStaf() {
-      return isActiveUser() && (userRole() == "GURU" || userRole() == "STAF");
-    }
-
     function isFullControl() {
-      return isAdminUtama() || isKepalaSekolah();
+      return isAdmin() || isKepalaSekolah();
     }
 
-    // 1. Profil & Akun Pengguna
+    function isStaffOrTeacher() {
+      return isActiveUser() && userRole() in [
+        "ADMIN_UTAMA",
+        "KEPALA_SEKOLAH",
+        "WALI_KELAS",
+        "GURU",
+        "STAF"
+      ];
+    }
+
+    function isTeacherOrLeader() {
+      return isActiveUser() && userRole() in [
+        "ADMIN_UTAMA",
+        "KEPALA_SEKOLAH",
+        "WALI_KELAS",
+        "GURU"
+      ];
+    }
+
+    function isBansosManager() {
+      return isActiveUser() && userRole() in [
+        "ADMIN_UTAMA",
+        "KEPALA_SEKOLAH",
+        "WALI_KELAS",
+        "STAF"
+      ];
+    }
+
+    // 1. Profil & Direktori Pengguna
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && (
-        request.auth.uid == userId ||
-        isAdminUtama()
+        isAdmin() ||
+        (
+          request.auth.uid == userId &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.role == "SISWA" &&
+          request.resource.data.isActive == true
+        )
       );
-      allow update: if isSignedIn() && (
-        request.auth.uid == userId ||
-        isAdminUtama()
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.isActive == resource.data.isActive &&
+        request.resource.data.uid == resource.data.uid
       );
-      allow delete: if isAdminUtama();
+      allow delete: if isAdmin();
     }
 
     // 2. Warga & Jadwal Piket
@@ -90,87 +122,104 @@ service cloud.firestore {
     // 3. Absensi Harian & Sinkronisasi Piket
     match /absensi/{docId} {
       allow read: if isSignedIn();
-      allow create: if isFullControl() ||
-        isWaliKelas() ||
-        isGuruOrStaf() ||
-        isActiveUser();
+      allow create: if isActiveUser() || isAdmin();
       allow update, delete: if isFullControl() || (
         isWaliKelas() && (
           resource.data.siswaId == request.auth.uid ||
-          resource.data.recordedByUid == request.auth.uid ||
           resource.data.kelas == userKelas()
         )
       );
     }
 
-    // 4. Forum & Balasan Diskusi
-    match /forum_posts/{postId} {
-      allow read: if isSignedIn();
-      allow create: if isActiveUser() || isAdminUtama();
-      allow update: if isFullControl() ||
+    // 4. Ekstrakurikuler & Perpustakaan
+    match /eskul/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isStaffOrTeacher();
+    }
+
+    match /perpustakaan/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isStaffOrTeacher();
+    }
+
+    // 5. Mading (Sekolah & Kelas)
+    match /mading/{docId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() || isAdmin();
+      allow update, delete: if isStaffOrTeacher() ||
         (isSignedIn() && resource.data.authorUid == request.auth.uid);
-      allow delete: if isFullControl() ||
+    }
+
+    // 6. Pengumuman
+    match /pengumuman/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isStaffOrTeacher();
+    }
+
+    // 7. Belajar Daring, Ulangan / UAN & Nilai
+    match /belajar_daring/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isTeacherOrLeader();
+    }
+
+    match /ulangan_uan/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isTeacherOrLeader();
+    }
+
+    match /nilai/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isTeacherOrLeader();
+    }
+
+    // 8. KIP, MBG & Bansos
+    match /bansos/{docId} {
+      allow read: if isActiveUser();
+      allow create, update, delete: if isBansosManager();
+    }
+
+    // 9. Forum & Balasan Diskusi
+    match /forum_posts/{postId} {
+      allow read: if isActiveUser();
+      allow create: if isActiveUser() || isAdmin();
+      allow update, delete: if isFullControl() ||
         (isSignedIn() && resource.data.authorUid == request.auth.uid);
 
       match /replies/{replyId} {
-        allow read: if isSignedIn();
-        allow create: if isActiveUser() || isAdminUtama();
+        allow read: if isActiveUser();
+        allow create: if isActiveUser() || isAdmin();
         allow update, delete: if isFullControl() ||
           (isSignedIn() && resource.data.authorUid == request.auth.uid);
       }
     }
 
-    // 5. Pertemanan & Permintaan Pertemanan
+    // 10. Pertemanan & Permintaan Pertemanan
     match /friend_requests/{reqId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser();
       allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
       allow update: if isSignedIn() && (
         resource.data.toUid == request.auth.uid ||
         resource.data.fromUid == request.auth.uid ||
-        isAdminUtama()
+        isAdmin()
       );
       allow delete: if isSignedIn() && (
         resource.data.fromUid == request.auth.uid ||
         resource.data.toUid == request.auth.uid ||
-        isAdminUtama()
+        isAdmin()
       );
     }
 
     match /friends/{ownerUid}/list/{friendUid} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser();
       allow create, update: if isSignedIn() && (
         request.auth.uid == ownerUid ||
         request.auth.uid == friendUid ||
-        isAdminUtama()
+        isAdmin()
       );
       allow delete: if isSignedIn() && (
         request.auth.uid == ownerUid ||
-        isAdminUtama()
+        isAdmin()
       );
-    }
-
-    // 6. Modul Sekolah Lainnya (Eskul, Mading, Pengumuman, Belajar Daring, Perpustakaan, Ulangan/UAN, Nilai, KIP/MBG/Bansos)
-    match /{moduleCollection}/{docId} {
-      allow read: if isSignedIn() && moduleCollection in [
-        "eskul",
-        "mading",
-        "pengumuman",
-        "belajar_daring",
-        "perpustakaan",
-        "ulangan_uan",
-        "nilai",
-        "bansos"
-      ];
-      allow create, update, delete: if isSignedIn() && moduleCollection in [
-        "eskul",
-        "mading",
-        "pengumuman",
-        "belajar_daring",
-        "perpustakaan",
-        "ulangan_uan",
-        "nilai",
-        "bansos"
-      ] && (isFullControl() || isWaliKelas() || isGuruOrStaf() || isActiveUser());
     }
   }
 }
