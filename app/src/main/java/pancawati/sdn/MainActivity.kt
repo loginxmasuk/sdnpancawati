@@ -8,9 +8,12 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.runtime.*
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
@@ -35,9 +38,27 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import pancawati.sdn.model.*
+import pancawati.sdn.model.AbsensiItem
+import pancawati.sdn.model.AttendanceStatus
+import pancawati.sdn.model.BansosItem
+import pancawati.sdn.model.BelajarDaringItem
+import pancawati.sdn.model.EskulItem
+import pancawati.sdn.model.ForumPostItem
+import pancawati.sdn.model.ForumReplyItem
+import pancawati.sdn.model.FriendItem
+import pancawati.sdn.model.FriendRequestItem
+import pancawati.sdn.model.FriendRequestStatus
+import pancawati.sdn.model.MadingItem
+import pancawati.sdn.model.NilaiItem
+import pancawati.sdn.model.PengumumanItem
+import pancawati.sdn.model.PerpustakaanItem
+import pancawati.sdn.model.RegisteredUser
+import pancawati.sdn.model.UlanganUanItem
+import pancawati.sdn.model.UserRole
+import pancawati.sdn.model.WargaPiketItem
 import pancawati.sdn.ui.LoginScreen
 import pancawati.sdn.ui.MainAppScreen
+import pancawati.sdn.ui.PancawatiTheme
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -84,7 +105,7 @@ class MainActivity : ComponentActivity() {
         extractEmailLinkFromIntent(intent)
 
         setContent {
-            MaterialTheme {
+            PancawatiTheme(dynamicColor = false) {
                 var isLoading by remember { mutableStateOf(false) }
                 var errorMessage by remember { mutableStateOf<String?>(null) }
                 var infoMessage by remember { mutableStateOf<String?>(null) }
@@ -93,6 +114,7 @@ class MainActivity : ComponentActivity() {
 
                 var currentUser by remember { mutableStateOf<RegisteredUser?>(null) }
                 var registeredUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
+                var directoryUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
                 var wargaPiketList by remember { mutableStateOf<List<WargaPiketItem>>(emptyList()) }
                 var eskulList by remember { mutableStateOf<List<EskulItem>>(emptyList()) }
                 var madingList by remember { mutableStateOf<List<MadingItem>>(emptyList()) }
@@ -103,6 +125,29 @@ class MainActivity : ComponentActivity() {
                 var absensiList by remember { mutableStateOf<List<AbsensiItem>>(emptyList()) }
                 var nilaiList by remember { mutableStateOf<List<NilaiItem>>(emptyList()) }
                 var bansosList by remember { mutableStateOf<List<BansosItem>>(emptyList()) }
+                var forumPosts by remember { mutableStateOf<List<ForumPostItem>>(emptyList()) }
+                var friendsList by remember { mutableStateOf<List<FriendItem>>(emptyList()) }
+                var incomingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
+                var outgoingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
+
+                fun clearSessionLists() {
+                    registeredUsers = emptyList()
+                    directoryUsers = emptyList()
+                    wargaPiketList = emptyList()
+                    eskulList = emptyList()
+                    madingList = emptyList()
+                    pengumumanList = emptyList()
+                    belajarDaringList = emptyList()
+                    perpustakaanList = emptyList()
+                    ulanganUanList = emptyList()
+                    absensiList = emptyList()
+                    nilaiList = emptyList()
+                    bansosList = emptyList()
+                    forumPosts = emptyList()
+                    friendsList = emptyList()
+                    incomingFriendRequests = emptyList()
+                    outgoingFriendRequests = emptyList()
+                }
 
                 suspend fun postRekapRow(
                     scriptUrl: String,
@@ -171,23 +216,32 @@ class MainActivity : ComponentActivity() {
                     return if (resId != 0) getString(resId).trim() else ""
                 }
 
+                suspend fun createFriendRequestDocument(fromUser: RegisteredUser, toUser: RegisteredUser) {
+                    val docId = "${fromUser.uid}_${toUser.uid}"
+                    db.collection("friend_requests").document(docId).set(
+                        mapOf(
+                            "fromUid" to fromUser.uid,
+                            "fromName" to fromUser.fullName,
+                            "fromUsername" to fromUser.username,
+                            "fromKelas" to fromUser.kelas,
+                            "fromRole" to fromUser.role.name,
+                            "fromEmail" to fromUser.email,
+                            "toUid" to toUser.uid,
+                            "toName" to toUser.fullName,
+                            "toUsername" to toUser.username,
+                            "status" to FriendRequestStatus.PENDING.name,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                }
+
                 suspend fun loadAllSessionData(user: RegisteredUser?) {
                     if (user == null || !user.isActive) {
-                        registeredUsers = emptyList()
-                        wargaPiketList = emptyList()
-                        eskulList = emptyList()
-                        madingList = emptyList()
-                        pengumumanList = emptyList()
-                        belajarDaringList = emptyList()
-                        perpustakaanList = emptyList()
-                        ulanganUanList = emptyList()
-                        absensiList = emptyList()
-                        nilaiList = emptyList()
-                        bansosList = emptyList()
+                        clearSessionLists()
                         return
                     }
 
-                    val wargaSnap = db.collection("warga_piket").limit(50).get().await()
+                    val wargaSnap = db.collection("warga_piket").limit(30).get().await()
                     wargaPiketList = wargaSnap.documents.map { doc ->
                         WargaPiketItem(
                             id = doc.id,
@@ -198,7 +252,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    val eskulSnap = db.collection("eskul").limit(50).get().await()
+                    val eskulSnap = db.collection("eskul").limit(30).get().await()
                     eskulList = eskulSnap.documents.map { doc ->
                         EskulItem(
                             id = doc.id,
@@ -211,7 +265,7 @@ class MainActivity : ComponentActivity() {
 
                     val madingSnap = db.collection("mading")
                         .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(50)
+                        .limit(30)
                         .get()
                         .await()
                     madingList = madingSnap.documents.map { doc ->
@@ -226,7 +280,7 @@ class MainActivity : ComponentActivity() {
 
                     val pengumumanSnap = db.collection("pengumuman")
                         .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(50)
+                        .limit(30)
                         .get()
                         .await()
                     pengumumanList = pengumumanSnap.documents.map { doc ->
@@ -240,9 +294,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val daringSnap = if (user.role == UserRole.SISWA && user.kelas.isNotBlank()) {
-                        db.collection("belajar_daring").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                        db.collection("belajar_daring").whereEqualTo("kelas", user.kelas).limit(30).get().await()
                     } else {
-                        db.collection("belajar_daring").limit(50).get().await()
+                        db.collection("belajar_daring").limit(30).get().await()
                     }
                     belajarDaringList = daringSnap.documents.map { doc ->
                         BelajarDaringItem(
@@ -257,7 +311,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    val perpusSnap = db.collection("perpustakaan").limit(50).get().await()
+                    val perpusSnap = db.collection("perpustakaan").limit(30).get().await()
                     perpustakaanList = perpusSnap.documents.map { doc ->
                         val statusText = when (val rawStatus = doc.get("statusTersedia")) {
                             is Boolean -> if (rawStatus) "Tersedia" else "Dipinjam"
@@ -275,9 +329,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val ujianSnap = if (user.role == UserRole.SISWA && user.kelas.isNotBlank()) {
-                        db.collection("ulangan_uan").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                        db.collection("ulangan_uan").whereEqualTo("kelas", user.kelas).limit(30).get().await()
                     } else {
-                        db.collection("ulangan_uan").limit(50).get().await()
+                        db.collection("ulangan_uan").limit(30).get().await()
                     }
                     ulanganUanList = ujianSnap.documents.map { doc ->
                         UlanganUanItem(
@@ -294,13 +348,13 @@ class MainActivity : ComponentActivity() {
 
                     val absensiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
-                            db.collection("absensi").orderBy("tanggal", Query.Direction.DESCENDING).limit(50).get().await()
+                            db.collection("absensi").orderBy("tanggal", Query.Direction.DESCENDING).limit(30).get().await()
                         }
                         UserRole.WALI_KELAS, UserRole.GURU -> {
-                            db.collection("absensi").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                            db.collection("absensi").whereEqualTo("kelas", user.kelas).limit(30).get().await()
                         }
                         else -> {
-                            db.collection("absensi").whereEqualTo("siswaId", user.uid).limit(50).get().await()
+                            db.collection("absensi").whereEqualTo("siswaId", user.uid).limit(30).get().await()
                         }
                     }
                     absensiList = absensiSnap.documents.map { doc ->
@@ -321,13 +375,13 @@ class MainActivity : ComponentActivity() {
 
                     val nilaiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
-                            db.collection("nilai").limit(50).get().await()
+                            db.collection("nilai").limit(30).get().await()
                         }
                         UserRole.WALI_KELAS, UserRole.GURU -> {
-                            db.collection("nilai").whereEqualTo("kelas", user.kelas).limit(50).get().await()
+                            db.collection("nilai").whereEqualTo("kelas", user.kelas).limit(30).get().await()
                         }
                         else -> {
-                            db.collection("nilai").whereEqualTo("siswaId", user.uid).limit(50).get().await()
+                            db.collection("nilai").whereEqualTo("siswaId", user.uid).limit(30).get().await()
                         }
                     }
                     nilaiList = nilaiSnap.documents.map { doc ->
@@ -343,9 +397,9 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val bansosSnap = if (user.role == UserRole.SISWA) {
-                        db.collection("bansos").whereEqualTo("siswaId", user.uid).limit(50).get().await()
+                        db.collection("bansos").whereEqualTo("siswaId", user.uid).limit(30).get().await()
                     } else {
-                        db.collection("bansos").limit(50).get().await()
+                        db.collection("bansos").limit(30).get().await()
                     }
                     bansosList = bansosSnap.documents.map { doc ->
                         BansosItem(
@@ -359,23 +413,135 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (user.role == UserRole.ADMIN_UTAMA) {
-                        val usersSnap = db.collection("users").limit(100).get().await()
-                        registeredUsers = usersSnap.documents.map { doc ->
-                            val docEmail = doc.getString("email").orEmpty()
-                            val docUsername = doc.getString("username").orEmpty()
-                            RegisteredUser(
-                                uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
-                                fullName = doc.getString("fullName").orEmpty(),
-                                username = docUsername,
-                                email = docEmail,
-                                role = parseRole(doc.getString("role").orEmpty(), docEmail, docUsername),
-                                kelas = doc.getString("kelas").orEmpty(),
-                                isActive = doc.getBoolean("isActive") ?: true
+                    val forumSnap = db.collection("forum_posts")
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(25)
+                        .get()
+                        .await()
+                    forumPosts = forumSnap.documents.map { doc ->
+                        val repliesSnap = doc.reference.collection("replies")
+                            .orderBy("createdAt", Query.Direction.ASCENDING)
+                            .limit(15)
+                            .get()
+                            .await()
+                        val replies = repliesSnap.documents.map { rDoc ->
+                            ForumReplyItem(
+                                id = rDoc.id,
+                                postId = doc.id,
+                                content = rDoc.getString("content").orEmpty(),
+                                authorUid = rDoc.getString("authorUid").orEmpty(),
+                                authorName = rDoc.getString("authorName").orEmpty(),
+                                authorRole = rDoc.getString("authorRole").orEmpty(),
+                                createdAt = rDoc.getLong("createdAt") ?: 0L
                             )
                         }
-                    } else {
-                        registeredUsers = emptyList()
+                        ForumPostItem(
+                            id = doc.id,
+                            title = doc.getString("title").orEmpty(),
+                            content = doc.getString("content").orEmpty(),
+                            category = doc.getString("category").orEmpty().ifBlank { "Umum" },
+                            authorUid = doc.getString("authorUid").orEmpty(),
+                            authorName = doc.getString("authorName").orEmpty(),
+                            authorRole = doc.getString("authorRole").orEmpty(),
+                            authorKelas = doc.getString("authorKelas").orEmpty(),
+                            createdAt = doc.getLong("createdAt") ?: 0L,
+                            replies = replies
+                        )
+                    }
+
+                    val allUsersSnap = db.collection("users").limit(100).get().await()
+                    val parsedUsers = allUsersSnap.documents.map { doc ->
+                        val docEmail = doc.getString("email").orEmpty()
+                        val docUsername = doc.getString("username").orEmpty()
+                        RegisteredUser(
+                            uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
+                            fullName = doc.getString("fullName").orEmpty(),
+                            username = docUsername,
+                            email = docEmail,
+                            role = parseRole(doc.getString("role").orEmpty(), docEmail, docUsername),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            isActive = doc.getBoolean("isActive") ?: true
+                        )
+                    }
+                    directoryUsers = parsedUsers
+                    registeredUsers = if (user.role == UserRole.ADMIN_UTAMA) parsedUsers else emptyList()
+
+                    val friendsSnap = db.collection("friends")
+                        .document(user.uid)
+                        .collection("list")
+                        .limit(100)
+                        .get()
+                        .await()
+                    friendsList = friendsSnap.documents.map { doc ->
+                        val fEmail = doc.getString("email").orEmpty()
+                        val fUsername = doc.getString("username").orEmpty()
+                        FriendItem(
+                            uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
+                            fullName = doc.getString("fullName").orEmpty(),
+                            username = fUsername,
+                            email = fEmail,
+                            role = parseRole(doc.getString("role").orEmpty(), fEmail, fUsername),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            since = doc.getLong("since") ?: 0L
+                        )
+                    }
+
+                    val incomingSnap = db.collection("friend_requests")
+                        .whereEqualTo("toUid", user.uid)
+                        .limit(50)
+                        .get()
+                        .await()
+                    incomingFriendRequests = incomingSnap.documents.mapNotNull { doc ->
+                        val statusRaw = doc.getString("status").orEmpty()
+                        val status = FriendRequestStatus.entries.firstOrNull {
+                            it.name.equals(statusRaw, ignoreCase = true)
+                        } ?: FriendRequestStatus.PENDING
+                        if (status != FriendRequestStatus.PENDING) {
+                            null
+                        } else {
+                            val rEmail = doc.getString("fromEmail").orEmpty()
+                            val rUsername = doc.getString("fromUsername").orEmpty()
+                            FriendRequestItem(
+                                id = doc.id,
+                                fromUid = doc.getString("fromUid").orEmpty(),
+                                fromName = doc.getString("fromName").orEmpty(),
+                                fromUsername = rUsername,
+                                fromKelas = doc.getString("fromKelas").orEmpty(),
+                                fromRole = parseRole(doc.getString("fromRole").orEmpty(), rEmail, rUsername),
+                                toUid = doc.getString("toUid").orEmpty(),
+                                toName = doc.getString("toName").orEmpty(),
+                                toUsername = doc.getString("toUsername").orEmpty(),
+                                status = status,
+                                createdAt = doc.getLong("createdAt") ?: 0L
+                            )
+                        }
+                    }
+
+                    val outgoingSnap = db.collection("friend_requests")
+                        .whereEqualTo("fromUid", user.uid)
+                        .limit(50)
+                        .get()
+                        .await()
+                    outgoingFriendRequests = outgoingSnap.documents.map { doc ->
+                        val statusRaw = doc.getString("status").orEmpty()
+                        val status = FriendRequestStatus.entries.firstOrNull {
+                            it.name.equals(statusRaw, ignoreCase = true)
+                        } ?: FriendRequestStatus.PENDING
+                        val rEmail = doc.getString("fromEmail").orEmpty()
+                        val rUsername = doc.getString("fromUsername").orEmpty()
+                        FriendRequestItem(
+                            id = doc.id,
+                            fromUid = doc.getString("fromUid").orEmpty(),
+                            fromName = doc.getString("fromName").orEmpty(),
+                            fromUsername = rUsername,
+                            fromKelas = doc.getString("fromKelas").orEmpty(),
+                            fromRole = parseRole(doc.getString("fromRole").orEmpty(), rEmail, rUsername),
+                            toUid = doc.getString("toUid").orEmpty(),
+                            toName = doc.getString("toName").orEmpty(),
+                            toUsername = doc.getString("toUsername").orEmpty(),
+                            status = status,
+                            createdAt = doc.getLong("createdAt") ?: 0L
+                        )
                     }
                 }
 
@@ -773,6 +939,7 @@ class MainActivity : ComponentActivity() {
                             MainAppScreen(
                                 currentUser = activeUser,
                                 registeredUsers = registeredUsers,
+                                directoryUsers = directoryUsers,
                                 wargaPiketList = wargaPiketList,
                                 eskulList = eskulList,
                                 madingList = madingList,
@@ -783,6 +950,10 @@ class MainActivity : ComponentActivity() {
                                 absensiList = absensiList,
                                 nilaiList = nilaiList,
                                 bansosList = bansosList,
+                                forumPosts = forumPosts,
+                                friendsList = friendsList,
+                                incomingFriendRequests = incomingFriendRequests,
+                                outgoingFriendRequests = outgoingFriendRequests,
                                 appsScriptUrl = appsScriptUrl,
                                 statusMessage = statusMessage,
                                 onSaveAppsScriptUrl = { newUrl ->
@@ -1140,21 +1311,197 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
+                                onCreateForumPost = { title, category, content ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (title.isBlank() || content.isBlank()) {
+                                                statusMessage = "Judul dan isi diskusi wajib diisi."
+                                            } else {
+                                                db.collection("forum_posts").add(
+                                                    mapOf(
+                                                        "title" to title.trim(),
+                                                        "category" to category.trim().ifBlank { "Umum" },
+                                                        "content" to content.trim(),
+                                                        "authorUid" to activeUser.uid,
+                                                        "authorName" to activeUser.fullName,
+                                                        "authorRole" to activeUser.role.label,
+                                                        "authorKelas" to activeUser.kelas,
+                                                        "createdAt" to System.currentTimeMillis()
+                                                    )
+                                                ).await()
+                                                statusMessage = "Topik forum berhasil dipublikasikan."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal membuat topik forum."
+                                        }
+                                    }
+                                },
+                                onReplyForumPost = { postId, content ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (content.isBlank()) {
+                                                statusMessage = "Balasan tidak boleh kosong."
+                                            } else {
+                                                db.collection("forum_posts")
+                                                    .document(postId)
+                                                    .collection("replies")
+                                                    .add(
+                                                        mapOf(
+                                                            "content" to content.trim(),
+                                                            "authorUid" to activeUser.uid,
+                                                            "authorName" to activeUser.fullName,
+                                                            "authorRole" to activeUser.role.label,
+                                                            "createdAt" to System.currentTimeMillis()
+                                                        )
+                                                    ).await()
+                                                statusMessage = "Balasan terkirim."
+                                                loadAllSessionData(activeUser)
+                                            }
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal mengirim balasan."
+                                        }
+                                    }
+                                },
+                                onDeleteForumPost = { postId ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("forum_posts").document(postId).delete().await()
+                                            statusMessage = "Topik forum dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus topik forum."
+                                        }
+                                    }
+                                },
+                                onSendFriendRequest = { targetUser ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (targetUser.uid == activeUser.uid) {
+                                                statusMessage = "Tidak dapat mengirim permintaan ke akun sendiri."
+                                                return@launch
+                                            }
+                                            createFriendRequestDocument(activeUser, targetUser)
+                                            statusMessage = "Permintaan pertemanan dikirim ke ${targetUser.fullName}."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal mengirim permintaan pertemanan."
+                                        }
+                                    }
+                                },
+                                onAcceptFriendRequest = { request ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val now = System.currentTimeMillis()
+                                            val senderDoc = db.collection("users").document(request.fromUid).get().await()
+                                            val senderEmail = senderDoc.getString("email").orEmpty()
+                                            val senderRole = parseRole(senderDoc.getString("role").orEmpty(), senderEmail, request.fromUsername)
+                                            val senderKelas = senderDoc.getString("kelas").orEmpty().ifBlank { request.fromKelas }
+
+                                            db.collection("friends")
+                                                .document(activeUser.uid)
+                                                .collection("list")
+                                                .document(request.fromUid)
+                                                .set(
+                                                    mapOf(
+                                                        "uid" to request.fromUid,
+                                                        "fullName" to request.fromName,
+                                                        "username" to request.fromUsername,
+                                                        "email" to senderEmail,
+                                                        "role" to senderRole.name,
+                                                        "kelas" to senderKelas,
+                                                        "since" to now
+                                                    )
+                                                ).await()
+
+                                            db.collection("friends")
+                                                .document(request.fromUid)
+                                                .collection("list")
+                                                .document(activeUser.uid)
+                                                .set(
+                                                    mapOf(
+                                                        "uid" to activeUser.uid,
+                                                        "fullName" to activeUser.fullName,
+                                                        "username" to activeUser.username,
+                                                        "email" to activeUser.email,
+                                                        "role" to activeUser.role.name,
+                                                        "kelas" to activeUser.kelas,
+                                                        "since" to now
+                                                    )
+                                                ).await()
+
+                                            db.collection("friend_requests")
+                                                .document(request.id)
+                                                .update("status", FriendRequestStatus.ACCEPTED.name)
+                                                .await()
+
+                                            statusMessage = "Pertemanan dengan ${request.fromName} diterima."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menerima permintaan pertemanan."
+                                        }
+                                    }
+                                },
+                                onRejectFriendRequest = { request ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("friend_requests")
+                                                .document(request.id)
+                                                .update("status", FriendRequestStatus.REJECTED.name)
+                                                .await()
+                                            statusMessage = "Permintaan pertemanan ditolak."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menolak permintaan pertemanan."
+                                        }
+                                    }
+                                },
+                                onAddFriendByQrPayload = { rawPayload ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val trimmed = rawPayload.trim()
+                                            val targetUid = if (trimmed.startsWith("pancawati.sdn:user:")) {
+                                                trimmed.removePrefix("pancawati.sdn:user:").trim()
+                                            } else {
+                                                trimmed
+                                            }
+                                            if (targetUid.isBlank()) {
+                                                statusMessage = "Kode QR tidak valid."
+                                                return@launch
+                                            }
+                                            if (targetUid == activeUser.uid) {
+                                                statusMessage = "Ini adalah kode QR akun Anda sendiri."
+                                                return@launch
+                                            }
+                                            val snap = db.collection("users").document(targetUid).get().await()
+                                            if (!snap.exists()) {
+                                                statusMessage = "Pengguna dari kode QR tidak ditemukan."
+                                                return@launch
+                                            }
+                                            val targetEmail = snap.getString("email").orEmpty()
+                                            val targetUsername = snap.getString("username").orEmpty()
+                                            val targetUser = RegisteredUser(
+                                                uid = snap.getString("uid").orEmpty().ifBlank { snap.id },
+                                                fullName = snap.getString("fullName").orEmpty(),
+                                                username = targetUsername,
+                                                email = targetEmail,
+                                                role = parseRole(snap.getString("role").orEmpty(), targetEmail, targetUsername),
+                                                kelas = snap.getString("kelas").orEmpty(),
+                                                isActive = snap.getBoolean("isActive") ?: true
+                                            )
+                                            createFriendRequestDocument(activeUser, targetUser)
+                                            statusMessage = "Permintaan pertemanan lewat QR dikirim ke ${targetUser.fullName}."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal memproses kode QR."
+                                        }
+                                    }
+                                },
                                 onLogout = {
                                     lifecycleScope.launch {
                                         auth.signOut()
                                         currentUser = null
-                                        registeredUsers = emptyList()
-                                        wargaPiketList = emptyList()
-                                        eskulList = emptyList()
-                                        madingList = emptyList()
-                                        pengumumanList = emptyList()
-                                        belajarDaringList = emptyList()
-                                        perpustakaanList = emptyList()
-                                        ulanganUanList = emptyList()
-                                        absensiList = emptyList()
-                                        nilaiList = emptyList()
-                                        bansosList = emptyList()
+                                        clearSessionLists()
                                         statusMessage = null
                                         errorMessage = null
                                         infoMessage = null
