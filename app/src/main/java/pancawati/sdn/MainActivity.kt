@@ -344,14 +344,23 @@ class MainActivity : ComponentActivity() {
                         return
                     }
 
-                    val wargaSnap = db.collection("warga_piket").limit(30).get().await()
+                    val wargaSnap = db.collection("warga_piket").limit(100).get().await()
                     wargaPiketList = wargaSnap.documents.map { doc ->
+                        val kat = doc.getString("kategoriJabatan").orEmpty().ifBlank {
+                            doc.getString("jabatan").orEmpty().ifBlank { "Siswa" }
+                        }
+                        val kls = doc.getString("kelas").orEmpty().ifBlank {
+                            if (kat.equals("Siswa", ignoreCase = true)) "Kelas 1" else "Staf / Umum"
+                        }
                         WargaPiketItem(
                             id = doc.id,
-                            hari = doc.getString("hari").orEmpty(),
+                            hari = doc.getString("hari").orEmpty().ifBlank { "Senin" },
                             namaPetugas = doc.getString("namaPetugas").orEmpty(),
-                            jabatan = doc.getString("jabatan").orEmpty(),
-                            tugasPiket = doc.getString("tugasPiket").orEmpty()
+                            kategoriJabatan = kat,
+                            kelas = kls,
+                            jabatan = doc.getString("jabatan").orEmpty().ifBlank { kat },
+                            tugasPiket = doc.getString("tugasPiket").orEmpty(),
+                            targetUid = doc.getString("targetUid").orEmpty()
                         )
                     }
 
@@ -1154,30 +1163,166 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onCreateWargaPiket = { hari, namaPetugas, jabatan, tugasPiket ->
+                                onSaveWargaPiket = { existingId, namaLengkap, kategoriJabatan, kelas, hariPiket, tugasPiket, targetUid ->
                                     lifecycleScope.launch {
                                         try {
-                                            if (hari.isBlank() || namaPetugas.isBlank()) {
-                                                statusMessage = "Hari dan nama petugas wajib diisi."
-                                            } else {
-                                                db.collection("warga_piket").add(
-                                                    mapOf(
-                                                        "hari" to hari.trim(),
-                                                        "namaPetugas" to namaPetugas.trim(),
-                                                        "jabatan" to jabatan.trim(),
-                                                        "tugasPiket" to tugasPiket.trim()
-                                                    )
-                                                ).await()
-                                                if (appsScriptUrl.isNotBlank()) {
-                                                    runCatching {
-                                                        postRekapRow(appsScriptUrl, "Warga_Piket", activeUser, jabatan, namaPetugas, "${hari.trim()} - ${tugasPiket.trim()}")
-                                                    }
-                                                }
-                                                statusMessage = "Data warga & piket tersimpan."
-                                                loadAllSessionData(activeUser)
+                                            val cleanName = namaLengkap.trim()
+                                            val cleanTugas = tugasPiket.trim()
+                                            val isFullControl = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+                                            val isWaliKelas = activeUser.role == UserRole.WALI_KELAS
+
+                                            if (!isFullControl && !isWaliKelas) {
+                                                statusMessage = "Anda tidak memiliki izin menambah atau mengedit data warga & piket."
+                                                return@launch
                                             }
+                                            if (cleanName.isBlank() || cleanTugas.isBlank()) {
+                                                statusMessage = "Nama lengkap dan tugas piket wajib diisi."
+                                                return@launch
+                                            }
+
+                                            val finalKelas = if (isWaliKelas) {
+                                                activeUser.kelas.trim().ifBlank { "Kelas 1" }
+                                            } else {
+                                                kelas.trim().ifBlank { "Kelas 1" }
+                                            }
+                                            val finalKategori = if (isWaliKelas) {
+                                                "Siswa"
+                                            } else {
+                                                kategoriJabatan.trim().ifBlank { "Siswa" }
+                                            }
+                                            val finalHari = hariPiket.trim().ifBlank { "Senin" }
+
+                                            val payload = mapOf(
+                                                "hari" to finalHari,
+                                                "namaPetugas" to cleanName,
+                                                "kategoriJabatan" to finalKategori,
+                                                "kelas" to finalKelas,
+                                                "jabatan" to finalKategori,
+                                                "tugasPiket" to cleanTugas,
+                                                "targetUid" to targetUid.trim(),
+                                                "updatedAt" to System.currentTimeMillis()
+                                            )
+
+                                            if (existingId.isNullOrBlank()) {
+                                                db.collection("warga_piket").add(payload).await()
+                                            } else {
+                                                db.collection("warga_piket").document(existingId).set(payload).await()
+                                            }
+
+                                            if (appsScriptUrl.isNotBlank()) {
+                                                runCatching {
+                                                    postRekapRow(
+                                                        scriptUrl = appsScriptUrl,
+                                                        modul = "Warga_Piket",
+                                                        actor = activeUser,
+                                                        kelas = finalKelas,
+                                                        judulOrNama = cleanName,
+                                                        detailOrStatus = "$finalKategori • $finalHari - $cleanTugas"
+                                                    )
+                                                }
+                                            }
+
+                                            statusMessage = if (existingId.isNullOrBlank()) {
+                                                "Data warga & piket $cleanName tersimpan."
+                                            } else {
+                                                "Data warga & piket $cleanName diperbarui."
+                                            }
+                                            loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan warga & piket."
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan data warga & piket."
+                                        }
+                                    }
+                                },
+                                onDeleteWargaPiket = { item ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val isFullControl = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+                                            val isWaliKelas = activeUser.role == UserRole.WALI_KELAS
+                                            val isSelf = (item.targetUid.isNotBlank() && item.targetUid == activeUser.uid) ||
+                                                item.namaPetugas.equals(activeUser.fullName, ignoreCase = true)
+                                            val isWaliStudent = isWaliKelas &&
+                                                activeUser.kelas.isNotBlank() &&
+                                                item.kelas.equals(activeUser.kelas, ignoreCase = true) &&
+                                                item.kategoriJabatan.equals("Siswa", ignoreCase = true)
+
+                                            if (!isFullControl && !(isWaliKelas && (isSelf || isWaliStudent))) {
+                                                statusMessage = "Anda tidak memiliki izin menghapus data ${item.namaPetugas}."
+                                                return@launch
+                                            }
+
+                                            db.collection("warga_piket").document(item.id).delete().await()
+                                            statusMessage = "Data ${item.namaPetugas} dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data."
+                                        }
+                                    }
+                                },
+                                onSyncAbsensiAndPiket = { targetRows, status ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (targetRows.isEmpty()) {
+                                                statusMessage = "Tidak ada data target yang dapat disinkronkan."
+                                                return@launch
+                                            }
+                                            val now = System.currentTimeMillis()
+                                            val cycleKey = currentAttendanceCycleKeyWib(now)
+                                            val tanggalWib = formatTanggalWib(now)
+                                            val jamMasukWib = formatJamMasukWib(now)
+                                            val isFullControl = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+
+                                            var syncedCount = 0
+                                            targetRows.forEach { row ->
+                                                val targetUid = row.item.targetUid.trim().ifBlank {
+                                                    "warga_${row.resolvedName.trim().lowercase()}"
+                                                }
+                                                val alreadyInCycle = absensiList.any { abs ->
+                                                    val sameCycle = abs.cycleKey == cycleKey || abs.tanggal == tanggalWib
+                                                    val sameUser = (abs.siswaId.isNotBlank() && abs.siswaId == targetUid) ||
+                                                        abs.siswaNama.equals(row.resolvedName, ignoreCase = true)
+                                                    sameCycle && sameUser
+                                                }
+
+                                                if (isFullControl || !alreadyInCycle) {
+                                                    db.collection("absensi").add(
+                                                        mapOf(
+                                                            "tanggal" to tanggalWib,
+                                                            "jamMasuk" to jamMasukWib,
+                                                            "cycleKey" to cycleKey,
+                                                            "kelas" to row.resolvedClass,
+                                                            "siswaId" to targetUid,
+                                                            "siswaNama" to row.resolvedName,
+                                                            "status" to status.name,
+                                                            "recordedByUid" to activeUser.uid,
+                                                            "recordedByName" to activeUser.fullName,
+                                                            "createdAt" to now
+                                                        )
+                                                    ).await()
+
+                                                    if (appsScriptUrl.isNotBlank()) {
+                                                        runCatching {
+                                                            postRekapRow(
+                                                                scriptUrl = appsScriptUrl,
+                                                                modul = "Absensi_Piket",
+                                                                actor = activeUser,
+                                                                kelas = row.resolvedClass,
+                                                                judulOrNama = "${row.resolvedName} (${row.item.hari} - ${row.item.tugasPiket})",
+                                                                detailOrStatus = "$tanggalWib $jamMasukWib • ${status.label}"
+                                                            )
+                                                        }
+                                                    }
+                                                    syncedCount++
+                                                }
+                                            }
+
+                                            statusMessage = if (syncedCount > 0) {
+                                                "Sinkronisasi absensi & piket berhasil ($syncedCount data disinkronkan)."
+                                            } else {
+                                                "Data target pada siklus ini sudah tersinkronisasi sebelumnya."
+                                            }
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyinkronkan absensi & piket."
                                         }
                                     }
                                 },
