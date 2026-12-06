@@ -19,7 +19,7 @@ import androidx.compose.ui.unit.dp
 import pancawati.sdn.model.*
 
 private val CardShape = RoundedCornerShape(16.dp)
-private val ChipShape = RoundedCornerShape(10.dp)
+val ChipShape = RoundedCornerShape(10.dp)
 
 @Composable
 private fun LightSurfaceCard(
