@@ -1,0 +1,195 @@
+package pancawati.sdn.model
+
+enum class UserRole(val label: String) {
+    ADMIN_UTAMA("Admin Utama"),
+    KEPALA_SEKOLAH("Kepala Sekolah"),
+    WALI_KELAS("Wali Kelas"),
+    GURU("Guru"),
+    STAF("Staf"),
+    SISWA("Siswa");
+
+    companion object {
+        fun registrableRoles(): List<UserRole> {
+            return listOf(KEPALA_SEKOLAH, WALI_KELAS, GURU, STAF, SISWA)
+        }
+    }
+}
+
+enum class AttendanceStatus(val label: String) {
+    HADIR("Hadir"),
+    SAKIT("Sakit"),
+    IZIN("Izin"),
+    ALPA("Alpa")
+}
+
+enum class AppModule(val title: String) {
+    BERANDA("Beranda"),
+    WARGA_PIKET("Warga & Piket"),
+    ESKUL("Eskul"),
+    MADING("Mading"),
+    PENGUMUMAN("Pengumuman"),
+    BELAJAR_DARING("Belajar Daring"),
+    PERPUSTAKAAN("Perpustakaan"),
+    ULANGAN_UAN("Ulangan/Uan"),
+    ABSENSI("Absensi"),
+    NILAI("Nilai"),
+    KIP_MBG_BANSOS("KIP/MBG/Bansos"),
+    FORUM("Forum"),
+    PERTEMANAN("Pertemanan"),
+    AKUN_SAYA("Akun Saya"),
+    PANEL_ADMIN("Panel Admin")
+}
+
+enum class FriendRequestStatus(val label: String) {
+    PENDING("Menunggu"),
+    ACCEPTED("Diterima"),
+    REJECTED("Ditolak")
+}
+
+data class RegisteredUser(
+    val uid: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val email: String = "",
+    val role: UserRole = UserRole.SISWA,
+    val kelas: String = "",
+    val isActive: Boolean = true
+) {
+    fun qrPayload(): String = "pancawati.sdn:user:$uid"
+}
+
+data class WargaPiketItem(
+    val id: String = "",
+    val hari: String = "",
+    val namaPetugas: String = "",
+    val jabatan: String = "",
+    val tugasPiket: String = ""
+)
+
+data class EskulItem(
+    val id: String = "",
+    val namaEskul: String = "",
+    val pembina: String = "",
+    val jadwal: String = "",
+    val keterangan: String = ""
+)
+
+data class MadingItem(
+    val id: String = "",
+    val kategori: String = "Mading Sekolah",
+    val judul: String = "",
+    val karyaOleh: String = "",
+    val kelas: String = "",
+    val isi: String = ""
+)
+
+data class PengumumanItem(
+    val id: String = "",
+    val judul: String = "",
+    val isi: String = "",
+    val authorName: String = "",
+    val authorRole: String = ""
+)
+
+data class BelajarDaringItem(
+    val id: String = "",
+    val kelas: String = "",
+    val mapel: String = "",
+    val judulMateri: String = "",
+    val tautanAtauTugas: String = "",
+    val guruNama: String = ""
+)
+
+data class PerpustakaanItem(
+    val id: String = "",
+    val kodeBuku: String = "",
+    val judulBuku: String = "",
+    val penulis: String = "",
+    val kategori: String = "",
+    val statusTersedia: String = "Tersedia"
+)
+
+data class UlanganUanItem(
+    val id: String = "",
+    val kelas: String = "",
+    val mapel: String = "",
+    val jenisUjian: String = "",
+    val tanggalWaktu: String = "",
+    val tautanAtauRuang: String = ""
+)
+
+data class AbsensiItem(
+    val id: String = "",
+    val tanggal: String = "",
+    val kelas: String = "",
+    val siswaId: String = "",
+    val siswaNama: String = "",
+    val status: AttendanceStatus = AttendanceStatus.HADIR
+)
+
+data class NilaiItem(
+    val id: String = "",
+    val kelas: String = "",
+    val mapel: String = "",
+    val siswaId: String = "",
+    val siswaNama: String = "",
+    val jenisPenilaian: String = "",
+    val skor: Double = 0.0
+)
+
+data class BansosItem(
+    val id: String = "",
+    val program: String = "",
+    val siswaId: String = "",
+    val siswaNama: String = "",
+    val kelas: String = "",
+    val statusPenyaluran: String = "",
+    val catatan: String = ""
+)
+
+data class ForumReplyItem(
+    val id: String = "",
+    val postId: String = "",
+    val content: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
+    val createdAt: Long = 0L
+)
+
+data class ForumPostItem(
+    val id: String = "",
+    val title: String = "",
+    val content: String = "",
+    val category: String = "Umum",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
+    val authorKelas: String = "",
+    val createdAt: Long = 0L,
+    val replies: List<ForumReplyItem> = emptyList()
+)
+
+data class FriendItem(
+    val uid: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val email: String = "",
+    val role: UserRole = UserRole.SISWA,
+    val kelas: String = "",
+    val since: Long = 0L
+)
+
+data class FriendRequestItem(
+    val id: String = "",
+    val fromUid: String = "",
+    val fromName: String = "",
+    val fromUsername: String = "",
+    val fromKelas: String = "",
+    val fromRole: UserRole = UserRole.SISWA,
+    val toUid: String = "",
+    val toName: String = "",
+    val toUsername: String = "",
+    val status: FriendRequestStatus = FriendRequestStatus.PENDING,
+    val createdAt: Long = 0L
+)
