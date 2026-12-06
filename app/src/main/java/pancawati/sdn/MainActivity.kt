@@ -3,6 +3,10 @@ package pancawati.sdn
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -65,6 +69,102 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+/**
+ * Menghitung kunci siklus 24 jam dengan reset otomatis setiap pukul 06.00 WIB (Asia/Jakarta).
+ */
+fun currentAttendanceCycleKeyWib(nowMillis: Long = System.currentTimeMillis()): String {
+    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
+    val sixHoursMillis = 6L * 60L * 60L * 1000L
+    val shiftedMillis = nowMillis - sixHoursMillis
+    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
+        timeZone = wibZone
+    }
+    return sdf.format(Date(shiftedMillis))
+}
+
+fun formatTanggalWib(nowMillis: Long = System.currentTimeMillis()): String {
+    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
+    val sdf = SimpleDateFormat("d/M/yyyy", Locale.US).apply {
+        timeZone = wibZone
+    }
+    return sdf.format(Date(nowMillis))
+}
+
+fun formatJamMasukWib(nowMillis: Long = System.currentTimeMillis()): String {
+    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
+    val sdf = SimpleDateFormat("HH.mm.ss 'WIB'", Locale.US).apply {
+        timeZone = wibZone
+    }
+    return sdf.format(Date(nowMillis))
+}
+
+fun printAbsensiRekapHtml(
+    context: Context,
+    actor: RegisteredUser,
+    records: List<AbsensiItem>
+) {
+    val rowsHtml = records.mapIndexed { idx, item ->
+        """
+        <tr>
+            <td>${idx + 1}</td>
+            <td>${item.tanggal}</td>
+            <td>${item.jamMasuk.ifBlank { "-" }}</td>
+            <td>${item.siswaNama}</td>
+            <td>${item.kelas.ifBlank { "-" }}</td>
+            <td>${item.status.label}</td>
+        </tr>
+        """.trimIndent()
+    }.joinToString("\n")
+
+    val html = """
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8" />
+            <style>
+                body { font-family: sans-serif; padding: 16px; color: #181C20; }
+                h2 { margin: 0 0 4px 0; color: #0D5C9E; }
+                p { margin: 2px 0 12px 0; font-size: 12px; color: #444; }
+                table { width: 100%; border-collapse: collapse; font-size: 12px; }
+                th, td { border: 1px solid #C4C9D2; padding: 6px 8px; text-align: left; }
+                th { background-color: #EAF1F6; }
+            </style>
+        </head>
+        <body>
+            <h2>REKAP ABSENSI HARIAN — SDN PANCAWATI</h2>
+            <p>Dicetak oleh: ${actor.fullName} (${actor.role.label}) • Waktu: ${formatTanggalWib()} ${formatJamMasukWib()} • Total: ${records.size} data</p>
+            <table>
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        <th>Tanggal</th>
+                        <th>Jam Masuk Pertama</th>
+                        <th>Nama</th>
+                        <th>Kelas / Unit</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    $rowsHtml
+                </tbody>
+            </table>
+        </body>
+        </html>
+    """.trimIndent()
+
+    val webView = WebView(context)
+    webView.webViewClient = object : WebViewClient() {
+        override fun onPageFinished(view: WebView?, url: String?) {
+            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+            val jobName = "Rekap_Absensi_SDN_Pancawati_${currentAttendanceCycleKeyWib()}"
+            val adapter = view?.createPrintDocumentAdapter(jobName) ?: return
+            printManager?.print(jobName, adapter, PrintAttributes.Builder().build())
+        }
+    }
+    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -354,7 +454,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     val absensiSnap = db.collection("absensi")
-                        .limit(30)
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(100)
                         .get()
                         .await()
                     absensiList = absensiSnap.documents.map { doc ->
@@ -366,12 +467,14 @@ class MainActivity : ComponentActivity() {
                         AbsensiItem(
                             id = doc.id,
                             tanggal = doc.getString("tanggal").orEmpty(),
+                            jamMasuk = doc.getString("jamMasuk").orEmpty(),
+                            cycleKey = doc.getString("cycleKey").orEmpty(),
                             kelas = doc.getString("kelas").orEmpty(),
                             siswaId = doc.getString("siswaId").orEmpty(),
                             siswaNama = doc.getString("siswaNama").orEmpty(),
                             status = parsedStatus
                         )
-                    }.sortedByDescending { it.tanggal }
+                    }
 
                     val nilaiSnap = when (user.role) {
                         UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH -> {
@@ -1230,31 +1333,107 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onCreateAbsensi = { tanggal, kelas, siswaId, siswaNama, status ->
+                                onCreateAbsensi = { _, kelas, siswaId, siswaNama, status ->
                                     lifecycleScope.launch {
                                         try {
-                                            val todayDefault = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                                            val finalTanggal = tanggal.trim().ifBlank { todayDefault }
-                                            val finalKelas = kelas.trim().ifBlank { activeUser.kelas.ifBlank { "Umum" } }
-                                            val finalSiswaId = siswaId.trim().ifBlank { activeUser.uid }
-                                            val finalSiswaNama = siswaNama.trim().ifBlank { activeUser.fullName }
+                                            val now = System.currentTimeMillis()
+                                            val cycleKey = currentAttendanceCycleKeyWib(now)
+                                            val tanggalWib = formatTanggalWib(now)
+                                            val jamMasukWib = formatJamMasukWib(now)
+
+                                            val isFullControl = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+                                            val isWaliKelas = activeUser.role == UserRole.WALI_KELAS
+
+                                            val targetUid = when {
+                                                isFullControl -> siswaId.trim().ifBlank { "manual_${siswaNama.trim().lowercase()}" }
+                                                isWaliKelas -> siswaId.trim().ifBlank { activeUser.uid }
+                                                else -> activeUser.uid
+                                            }
+                                            val targetName = when {
+                                                isFullControl -> siswaNama.trim()
+                                                isWaliKelas -> siswaNama.trim().ifBlank { activeUser.fullName }
+                                                else -> activeUser.fullName
+                                            }
+                                            val defaultUnit = if (activeUser.role == UserRole.SISWA) {
+                                                activeUser.kelas.ifBlank { "Kelas 1" }
+                                            } else {
+                                                "Guru & Staf"
+                                            }
+                                            val targetKelas = when {
+                                                isFullControl -> kelas.trim().ifBlank { "Guru & Staf" }
+                                                isWaliKelas -> {
+                                                    val requestedKelas = kelas.trim()
+                                                    if (targetUid == activeUser.uid) {
+                                                        requestedKelas.ifBlank { "Guru & Staf" }
+                                                    } else {
+                                                        activeUser.kelas.ifBlank { requestedKelas }
+                                                    }
+                                                }
+                                                else -> defaultUnit
+                                            }
+
+                                            if (targetName.isBlank()) {
+                                                statusMessage = "Nama warga sekolah wajib diisi."
+                                                return@launch
+                                            }
+
+                                            if (isWaliKelas && targetUid != activeUser.uid) {
+                                                val waliKelasNorm = activeUser.kelas.trim().lowercase()
+                                                val targetKelasNorm = targetKelas.trim().lowercase()
+                                                if (waliKelasNorm.isBlank() || targetKelasNorm != waliKelasNorm) {
+                                                    statusMessage = "Wali Kelas hanya dapat mengisi absensi untuk dirinya sendiri dan siswa di ${activeUser.kelas}."
+                                                    return@launch
+                                                }
+                                            }
+
+                                            if (!isFullControl) {
+                                                val alreadySubmitted = absensiList.any { existing ->
+                                                    val sameCycle = existing.cycleKey == cycleKey || existing.tanggal == tanggalWib
+                                                    val sameUser = (existing.siswaId.isNotBlank() && existing.siswaId == targetUid) ||
+                                                        existing.siswaNama.equals(targetName, ignoreCase = true)
+                                                    sameCycle && sameUser
+                                                }
+                                                if (alreadySubmitted) {
+                                                    statusMessage = "Absensi untuk $targetName pada siklus hari ini sudah tercatat (maksimal 1x, reset otomatis pukul 06.00 WIB)."
+                                                    return@launch
+                                                }
+                                            }
 
                                             db.collection("absensi").add(
                                                 mapOf(
-                                                    "tanggal" to finalTanggal,
-                                                    "kelas" to finalKelas,
-                                                    "siswaId" to finalSiswaId,
-                                                    "siswaNama" to finalSiswaNama,
+                                                    "tanggal" to tanggalWib,
+                                                    "jamMasuk" to jamMasukWib,
+                                                    "cycleKey" to cycleKey,
+                                                    "kelas" to targetKelas,
+                                                    "siswaId" to targetUid,
+                                                    "siswaNama" to targetName,
                                                     "status" to status.name,
-                                                    "createdAt" to System.currentTimeMillis()
+                                                    "recordedByUid" to activeUser.uid,
+                                                    "recordedByName" to activeUser.fullName,
+                                                    "createdAt" to now
                                                 )
                                             ).await()
-                                            if (appsScriptUrl.isNotBlank()) {
+
+                                            val sheetSynced = if (appsScriptUrl.isNotBlank()) {
                                                 runCatching {
-                                                    postRekapRow(appsScriptUrl, "Absensi", activeUser, finalKelas, finalSiswaNama, "$finalTanggal - ${status.label}")
-                                                }
+                                                    postRekapRow(
+                                                        scriptUrl = appsScriptUrl,
+                                                        modul = "Absensi",
+                                                        actor = activeUser,
+                                                        kelas = targetKelas,
+                                                        judulOrNama = "$targetName ($jamMasukWib)",
+                                                        detailOrStatus = "$tanggalWib - ${status.label}"
+                                                    )
+                                                }.isSuccess
+                                            } else {
+                                                false
                                             }
-                                            statusMessage = "Absensi harian ($finalTanggal: ${status.label}) tersimpan."
+
+                                            statusMessage = if (sheetSynced) {
+                                                "Absensi $targetName ($tanggalWib $jamMasukWib • ${status.label}) tersimpan & tersinkron otomatis ke Sheet."
+                                            } else {
+                                                "Absensi $targetName ($tanggalWib $jamMasukWib • ${status.label}) tersimpan."
+                                            }
                                             loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
                                             statusMessage = e.localizedMessage ?: "Gagal menyimpan absensi."
