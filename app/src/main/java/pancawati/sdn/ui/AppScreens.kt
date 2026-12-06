@@ -4,12 +4,34 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import pancawati.sdn.model.*
+
+private val PanelShape = RoundedCornerShape(16.dp)
+private val InputShape = RoundedCornerShape(12.dp)
+
+@Composable
+private fun ModernCard(
+    modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = PanelShape,
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+    ) {
+        Column(modifier = Modifier.padding(14.dp), content = content)
+    }
+}
 
 @Composable
 fun LoginScreen(
@@ -45,19 +67,20 @@ fun LoginScreen(
             .padding(24.dp),
         verticalArrangement = Arrangement.Center
     ) {
-        Text("SDN PANCAWATI", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "pancawati.sdn",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "SDN PANCAWATI",
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
         )
         Spacer(modifier = Modifier.height(20.dp))
 
         if (!errorMessage.isNullOrBlank()) {
             Card(
+                shape = InputShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer
                 ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -72,9 +95,11 @@ fun LoginScreen(
 
         if (!infoMessage.isNullOrBlank()) {
             Card(
+                shape = InputShape,
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.secondaryContainer
                 ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -88,7 +113,11 @@ fun LoginScreen(
         }
 
         if (isStudentRegisterMode) {
-            Text("Pendaftaran Mandiri Siswa", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Pendaftaran Mandiri Siswa",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Spacer(modifier = Modifier.height(10.dp))
 
             OutlinedTextField(
@@ -96,6 +125,7 @@ fun LoginScreen(
                 onValueChange = { studentName = it },
                 label = { Text("Nama Lengkap Siswa") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -106,6 +136,7 @@ fun LoginScreen(
                 onValueChange = { studentUsername = it },
                 label = { Text("Username Siswa") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -116,6 +147,7 @@ fun LoginScreen(
                 onValueChange = { studentEmail = it },
                 label = { Text("Email Siswa") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -126,6 +158,7 @@ fun LoginScreen(
                 onValueChange = { studentKelas = it },
                 label = { Text("Kelas (mis. 6A)") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -136,6 +169,7 @@ fun LoginScreen(
                 onValueChange = { studentPassword = it },
                 label = { Text("Password (min. 6 karakter)") },
                 singleLine = true,
+                shape = InputShape,
                 visualTransformation = PasswordVisualTransformation(),
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
@@ -152,6 +186,7 @@ fun LoginScreen(
                         studentKelas
                     )
                 },
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -168,7 +203,11 @@ fun LoginScreen(
                 Text("Kembali ke Halaman Masuk")
             }
         } else if (isEmailLinkMode) {
-            Text("Masuk dengan Email Link", style = MaterialTheme.typography.titleMedium)
+            Text(
+                "Masuk dengan Email Link",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 "Tautan masuk akan dikirim ke email Anda. Buka tautan di perangkat ini untuk masuk otomatis.",
@@ -182,6 +221,7 @@ fun LoginScreen(
                 onValueChange = { emailLinkInput = it },
                 label = { Text("Alamat Email Terdaftar") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -189,6 +229,7 @@ fun LoginScreen(
 
             Button(
                 onClick = { onSendEmailLinkClick(emailLinkInput) },
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -210,6 +251,7 @@ fun LoginScreen(
                 onValueChange = { identifier = it },
                 label = { Text("Username atau Email Terdaftar") },
                 singleLine = true,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             )
@@ -220,6 +262,7 @@ fun LoginScreen(
                 onValueChange = { password = it },
                 label = { Text("Password") },
                 singleLine = true,
+                shape = InputShape,
                 visualTransformation = PasswordVisualTransformation(),
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
@@ -228,6 +271,7 @@ fun LoginScreen(
 
             Button(
                 onClick = { onLoginSubmit(identifier, password) },
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -238,6 +282,7 @@ fun LoginScreen(
 
             OutlinedButton(
                 onClick = onGoogleLoginClick,
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -253,6 +298,7 @@ fun LoginScreen(
                     }
                     isEmailLinkMode = true
                 },
+                shape = InputShape,
                 enabled = !isLoading,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -276,6 +322,7 @@ fun LoginScreen(
 fun MainAppScreen(
     currentUser: RegisteredUser,
     registeredUsers: List<RegisteredUser>,
+    directoryUsers: List<RegisteredUser>,
     wargaPiketList: List<WargaPiketItem>,
     eskulList: List<EskulItem>,
     madingList: List<MadingItem>,
@@ -286,6 +333,10 @@ fun MainAppScreen(
     absensiList: List<AbsensiItem>,
     nilaiList: List<NilaiItem>,
     bansosList: List<BansosItem>,
+    forumPosts: List<ForumPostItem>,
+    friendsList: List<FriendItem>,
+    incomingFriendRequests: List<FriendRequestItem>,
+    outgoingFriendRequests: List<FriendRequestItem>,
     appsScriptUrl: String,
     statusMessage: String?,
     onSaveAppsScriptUrl: (url: String) -> Unit,
@@ -310,6 +361,13 @@ fun MainAppScreen(
     onCreateAbsensi: (tanggal: String, kelas: String, siswaId: String, siswaNama: String, status: AttendanceStatus) -> Unit,
     onCreateNilai: (kelas: String, mapel: String, siswaId: String, siswaNama: String, jenisPenilaian: String, skor: Double) -> Unit,
     onCreateBansos: (program: String, siswaId: String, siswaNama: String, kelas: String, statusPenyaluran: String, catatan: String) -> Unit,
+    onCreateForumPost: (title: String, category: String, content: String) -> Unit,
+    onReplyForumPost: (postId: String, content: String) -> Unit,
+    onDeleteForumPost: (postId: String) -> Unit,
+    onSendFriendRequest: (targetUser: RegisteredUser) -> Unit,
+    onAcceptFriendRequest: (request: FriendRequestItem) -> Unit,
+    onRejectFriendRequest: (request: FriendRequestItem) -> Unit,
+    onAddFriendByQrPayload: (rawPayload: String) -> Unit,
     onLogout: () -> Unit
 ) {
     val availableModules = remember(currentUser.role) {
@@ -342,17 +400,22 @@ fun MainAppScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text("SDN PANCAWATI", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    "SDN PANCAWATI",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
+                )
                 Text(
                     "${currentUser.fullName} • ${currentUser.role.label} • Kelas: ${currentUser.kelas.ifBlank { "-" }}",
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
             TextButton(onClick = onLogout) {
@@ -371,7 +434,11 @@ fun MainAppScreen(
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        ScrollableTabRow(selectedTabIndex = selectedModuleIndex) {
+        ScrollableTabRow(
+            selectedTabIndex = selectedModuleIndex,
+            containerColor = Color.Transparent,
+            edgePadding = 0.dp
+        ) {
             availableModules.forEachIndexed { index, module ->
                 Tab(
                     selected = selectedModuleIndex == index,
@@ -385,45 +452,54 @@ fun MainAppScreen(
 
         when (availableModules.getOrElse(selectedModuleIndex) { AppModule.BERANDA }) {
             AppModule.BERANDA -> {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Ringkasan Sekolah & Akun", style = MaterialTheme.typography.titleMedium)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text("Nama: ${currentUser.fullName}")
-                                Text("Peran: ${currentUser.role.label}")
-                                Text("Kelas: ${currentUser.kelas.ifBlank { "Semua / Staf" }}")
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    "Pengumuman: ${pengumumanList.size} • Belajar Daring: ${belajarDaringList.size} • Ulangan/UAN: ${ulanganUanList.size} • Buku Perpus: ${perpustakaanList.size}",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
+                    item(key = "home_summary") {
+                        ModernCard {
+                            Text(
+                                "Ringkasan Sekolah & Akun",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text("Nama: ${currentUser.fullName}")
+                            Text("Peran: ${currentUser.role.label}")
+                            Text("Kelas: ${currentUser.kelas.ifBlank { "Semua / Staf" }}")
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                "Forum: ${forumPosts.size} • Teman: ${friendsList.size} • Pengumuman: ${pengumumanList.size} • Buku Perpus: ${perpustakaanList.size}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
-                    item {
-                        Card(modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text("Menu Cepat Modul", style = MaterialTheme.typography.titleSmall)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                availableModules.drop(1).chunked(2).forEach { rowModules ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        rowModules.forEach { mod ->
-                                            val targetIdx = availableModules.indexOf(mod)
-                                            OutlinedButton(
-                                                onClick = { selectedModuleIndex = targetIdx },
-                                                modifier = Modifier.weight(1f)
-                                            ) {
-                                                Text(mod.title, maxLines = 1)
-                                            }
+                    item(key = "home_quick_menu") {
+                        ModernCard {
+                            Text(
+                                "Menu Cepat Modul",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            availableModules.drop(1).chunked(2).forEach { rowModules ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowModules.forEach { mod ->
+                                        val targetIdx = availableModules.indexOf(mod)
+                                        OutlinedButton(
+                                            onClick = { selectedModuleIndex = targetIdx },
+                                            shape = InputShape,
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Text(mod.title, maxLines = 1)
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(6.dp))
                                 }
+                                Spacer(modifier = Modifier.height(6.dp))
                             }
                         }
                     }
@@ -436,39 +512,42 @@ fun MainAppScreen(
                 var jabatan by remember { mutableStateOf("") }
                 var tugasPiket by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageSchoolInfo) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Tambah Data Warga & Jadwal Piket", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = hari, onValueChange = { hari = it }, label = { Text("Hari / Kelompok") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = namaPetugas, onValueChange = { namaPetugas = it }, label = { Text("Nama Warga / Petugas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = jabatan, onValueChange = { jabatan = it }, label = { Text("Jabatan / Kelas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tugasPiket, onValueChange = { tugasPiket = it }, label = { Text("Tugas Piket") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateWargaPiket(hari, namaPetugas, jabatan, tugasPiket)
-                                            hari = ""; namaPetugas = ""; jabatan = ""; tugasPiket = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Warga & Piket") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "Warga_Piket",
-                                                wargaPiketList.map { "${it.namaPetugas} (${it.hari})" to "${it.jabatan} - ${it.tugasPiket}" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap Warga & Piket ke Spreadsheet") }
-                                }
+                        item(key = "piket_form") {
+                            ModernCard {
+                                Text("Tambah Data Warga & Jadwal Piket", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = hari, onValueChange = { hari = it }, label = { Text("Hari / Kelompok") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = namaPetugas, onValueChange = { namaPetugas = it }, label = { Text("Nama Warga / Petugas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = jabatan, onValueChange = { jabatan = it }, label = { Text("Jabatan / Kelas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = tugasPiket, onValueChange = { tugasPiket = it }, label = { Text("Tugas Piket") }, minLines = 2, maxLines = 4, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateWargaPiket(hari, namaPetugas, jabatan, tugasPiket)
+                                        hari = ""; namaPetugas = ""; jabatan = ""; tugasPiket = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Warga & Piket") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "Warga_Piket",
+                                            wargaPiketList.map { "${it.namaPetugas} (${it.hari})" to "${it.jabatan} - ${it.tugasPiket}" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap Warga & Piket ke Spreadsheet") }
                             }
                         }
                     }
@@ -476,11 +555,9 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada data warga & piket.") }
                     } else {
                         items(wargaPiketList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.namaPetugas} (${item.jabatan})", style = MaterialTheme.typography.titleSmall)
-                                    Text("Hari: ${item.hari} • Tugas: ${item.tugasPiket}", style = MaterialTheme.typography.bodySmall)
-                                }
+                            ModernCard {
+                                Text("${item.namaPetugas} (${item.jabatan})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Hari: ${item.hari} • Tugas: ${item.tugasPiket}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -493,39 +570,42 @@ fun MainAppScreen(
                 var jadwal by remember { mutableStateOf("") }
                 var keterangan by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageSchoolInfo) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Tambah Kegiatan Ekstrakurikuler", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = namaEskul, onValueChange = { namaEskul = it }, label = { Text("Nama Eskul (mis. Pramuka)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = pembina, onValueChange = { pembina = it }, label = { Text("Pembina / Pelatih") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = jadwal, onValueChange = { jadwal = it }, label = { Text("Hari & Jam Latihan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = keterangan, onValueChange = { keterangan = it }, label = { Text("Keterangan / Peserta") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateEskul(namaEskul, pembina, jadwal, keterangan)
-                                            namaEskul = ""; pembina = ""; jadwal = ""; keterangan = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Eskul") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "Eskul",
-                                                eskulList.map { it.namaEskul to "Pembina: ${it.pembina} | ${it.jadwal} | ${it.keterangan}" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap Eskul ke Spreadsheet") }
-                                }
+                        item(key = "eskul_form") {
+                            ModernCard {
+                                Text("Tambah Kegiatan Ekstrakurikuler", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = namaEskul, onValueChange = { namaEskul = it }, label = { Text("Nama Eskul (mis. Pramuka)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = pembina, onValueChange = { pembina = it }, label = { Text("Pembina / Pelatih") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = jadwal, onValueChange = { jadwal = it }, label = { Text("Hari & Jam Latihan") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = keterangan, onValueChange = { keterangan = it }, label = { Text("Keterangan / Peserta") }, minLines = 2, maxLines = 4, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateEskul(namaEskul, pembina, jadwal, keterangan)
+                                        namaEskul = ""; pembina = ""; jadwal = ""; keterangan = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Eskul") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "Eskul",
+                                            eskulList.map { it.namaEskul to "Pembina: ${it.pembina} | ${it.jadwal} | ${it.keterangan}" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap Eskul ke Spreadsheet") }
                             }
                         }
                     }
@@ -533,12 +613,10 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada jadwal ekstrakurikuler.") }
                     } else {
                         items(eskulList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(item.namaEskul, style = MaterialTheme.typography.titleSmall)
-                                    Text("Pembina: ${item.pembina} • Jadwal: ${item.jadwal}", style = MaterialTheme.typography.bodySmall)
-                                    if (item.keterangan.isNotBlank()) Text(item.keterangan, style = MaterialTheme.typography.bodyMedium)
-                                }
+                            ModernCard {
+                                Text(item.namaEskul, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Pembina: ${item.pembina} • Jadwal: ${item.jadwal}", style = MaterialTheme.typography.bodySmall)
+                                if (item.keterangan.isNotBlank()) Text(item.keterangan, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -551,29 +629,31 @@ fun MainAppScreen(
                 var kelas by remember { mutableStateOf("") }
                 var isi by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageSchoolInfo) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Terbitkan Karya Mading Sekolah", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = judul, onValueChange = { judul = it }, label = { Text("Judul Karya / Artikel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = karyaOleh, onValueChange = { karyaOleh = it }, label = { Text("Nama Penulis / Pembuat") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Karya Mading") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateMading(judul, karyaOleh, kelas, isi)
-                                            judul = ""; karyaOleh = ""; kelas = ""; isi = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Pasang di Mading") }
-                                }
+                        item(key = "mading_form") {
+                            ModernCard {
+                                Text("Terbitkan Karya Mading Sekolah", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = judul, onValueChange = { judul = it }, label = { Text("Judul Karya / Artikel") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = karyaOleh, onValueChange = { karyaOleh = it }, label = { Text("Nama Penulis / Pembuat") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Karya Mading") }, minLines = 3, maxLines = 6, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateMading(judul, karyaOleh, kelas, isi)
+                                        judul = ""; karyaOleh = ""; kelas = ""; isi = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Pasang di Mading") }
                             }
                         }
                     }
@@ -581,13 +661,11 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada kiriman di mading sekolah.") }
                     } else {
                         items(madingList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(item.judul, style = MaterialTheme.typography.titleSmall)
-                                    Text("Karya: ${item.karyaOleh} (${item.kelas})", style = MaterialTheme.typography.bodySmall)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(item.isi, style = MaterialTheme.typography.bodyMedium)
-                                }
+                            ModernCard {
+                                Text(item.judul, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Karya: ${item.karyaOleh} (${item.kelas})", style = MaterialTheme.typography.bodySmall)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(item.isi, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -598,25 +676,27 @@ fun MainAppScreen(
                 var judul by remember { mutableStateOf("") }
                 var isi by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageSchoolInfo) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Buat Pengumuman", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = judul, onValueChange = { judul = it }, label = { Text("Judul Pengumuman") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Pengumuman") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreatePengumuman(judul, isi)
-                                            judul = ""; isi = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Publikasikan") }
-                                }
+                        item(key = "pengumuman_form") {
+                            ModernCard {
+                                Text("Buat Pengumuman", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = judul, onValueChange = { judul = it }, label = { Text("Judul Pengumuman") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = isi, onValueChange = { isi = it }, label = { Text("Isi Pengumuman") }, minLines = 3, maxLines = 6, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreatePengumuman(judul, isi)
+                                        judul = ""; isi = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Publikasikan") }
                             }
                         }
                     }
@@ -624,14 +704,12 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada pengumuman yang dipublikasikan.") }
                     } else {
                         items(pengumumanList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text(item.judul, style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(item.isi, style = MaterialTheme.typography.bodyMedium)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text("Oleh: ${item.authorName} (${item.authorRole})", style = MaterialTheme.typography.bodySmall)
-                                }
+                            ModernCard {
+                                Text(item.judul, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(item.isi, style = MaterialTheme.typography.bodyMedium)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text("Oleh: ${item.authorName} (${item.authorRole})", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -644,29 +722,31 @@ fun MainAppScreen(
                 var judulMateri by remember { mutableStateOf("") }
                 var tautanAtauTugas by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageAcademic) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Bagikan Materi / Tugas Belajar Daring", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = judulMateri, onValueChange = { judulMateri = it }, label = { Text("Judul Materi / Tugas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tautanAtauTugas, onValueChange = { tautanAtauTugas = it }, label = { Text("Tautan Materi / Instruksi Tugas") }, minLines = 2, maxLines = 4, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateBelajarDaring(kelas, mapel, judulMateri, tautanAtauTugas)
-                                            mapel = ""; judulMateri = ""; tautanAtauTugas = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Kirim Materi Daring") }
-                                }
+                        item(key = "daring_form") {
+                            ModernCard {
+                                Text("Bagikan Materi / Tugas Belajar Daring", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = judulMateri, onValueChange = { judulMateri = it }, label = { Text("Judul Materi / Tugas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = tautanAtauTugas, onValueChange = { tautanAtauTugas = it }, label = { Text("Tautan Materi / Instruksi Tugas") }, minLines = 2, maxLines = 4, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateBelajarDaring(kelas, mapel, judulMateri, tautanAtauTugas)
+                                        mapel = ""; judulMateri = ""; tautanAtauTugas = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Kirim Materi Daring") }
                             }
                         }
                     }
@@ -674,13 +754,11 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada materi belajar daring untuk kelas ini.") }
                     } else {
                         items(belajarDaringList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.mapel} • ${item.judulMateri}", style = MaterialTheme.typography.titleSmall)
-                                    Text("Kelas ${item.kelas} • Guru: ${item.guruNama}", style = MaterialTheme.typography.bodySmall)
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(item.tautanAtauTugas, style = MaterialTheme.typography.bodyMedium)
-                                }
+                            ModernCard {
+                                Text("${item.mapel} • ${item.judulMateri}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Kelas ${item.kelas} • Guru: ${item.guruNama}", style = MaterialTheme.typography.bodySmall)
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(item.tautanAtauTugas, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -693,39 +771,42 @@ fun MainAppScreen(
                 var penulis by remember { mutableStateOf("") }
                 var kategori by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageSchoolInfo) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Tambah Koleksi Perpustakaan", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kodeBuku, onValueChange = { kodeBuku = it }, label = { Text("Kode Buku") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = judulBuku, onValueChange = { judulBuku = it }, label = { Text("Judul Buku") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = penulis, onValueChange = { penulis = it }, label = { Text("Penulis / Penerbit") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kategori, onValueChange = { kategori = it }, label = { Text("Kategori (Pelajaran/Cerita)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreatePerpustakaan(kodeBuku, judulBuku, penulis, kategori)
-                                            kodeBuku = ""; judulBuku = ""; penulis = ""; kategori = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Buku") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "Perpustakaan",
-                                                perpustakaanList.map { "[${it.kodeBuku}] ${it.judulBuku}" to "${it.penulis} (${it.kategori}) - ${it.statusTersedia}" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap Perpustakaan ke Spreadsheet") }
-                                }
+                        item(key = "perpus_form") {
+                            ModernCard {
+                                Text("Tambah Koleksi Perpustakaan", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kodeBuku, onValueChange = { kodeBuku = it }, label = { Text("Kode Buku") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = judulBuku, onValueChange = { judulBuku = it }, label = { Text("Judul Buku") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = penulis, onValueChange = { penulis = it }, label = { Text("Penulis / Penerbit") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kategori, onValueChange = { kategori = it }, label = { Text("Kategori (Pelajaran/Cerita)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreatePerpustakaan(kodeBuku, judulBuku, penulis, kategori)
+                                        kodeBuku = ""; judulBuku = ""; penulis = ""; kategori = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Buku") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "Perpustakaan",
+                                            perpustakaanList.map { "[${it.kodeBuku}] ${it.judulBuku}" to "${it.penulis} (${it.kategori}) - ${it.statusTersedia}" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap Perpustakaan ke Spreadsheet") }
                             }
                         }
                     }
@@ -733,11 +814,9 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada katalog buku perpustakaan.") }
                     } else {
                         items(perpustakaanList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("[${item.kodeBuku}] ${item.judulBuku}", style = MaterialTheme.typography.titleSmall)
-                                    Text("Penulis: ${item.penulis} • Kategori: ${item.kategori} • ${item.statusTersedia}", style = MaterialTheme.typography.bodySmall)
-                                }
+                            ModernCard {
+                                Text("[${item.kodeBuku}] ${item.judulBuku}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Penulis: ${item.penulis} • Kategori: ${item.kategori} • ${item.statusTersedia}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -751,31 +830,33 @@ fun MainAppScreen(
                 var tanggalWaktu by remember { mutableStateOf("") }
                 var tautanAtauRuang by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageAcademic) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Jadwalkan Ulangan / UAN", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = jenisUjian, onValueChange = { jenisUjian = it }, label = { Text("Jenis (UH / UTS / UAS / UAN)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tanggalWaktu, onValueChange = { tanggalWaktu = it }, label = { Text("Tanggal & Jam Ujian") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tautanAtauRuang, onValueChange = { tautanAtauRuang = it }, label = { Text("Link Soal / Ruang Ujian") }, minLines = 2, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateUlanganUan(kelas, mapel, jenisUjian, tanggalWaktu, tautanAtauRuang)
-                                            mapel = ""; tanggalWaktu = ""; tautanAtauRuang = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Jadwal Ujian") }
-                                }
+                        item(key = "ujian_form") {
+                            ModernCard {
+                                Text("Jadwalkan Ulangan / UAN", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = jenisUjian, onValueChange = { jenisUjian = it }, label = { Text("Jenis (UH / UTS / UAS / UAN)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = tanggalWaktu, onValueChange = { tanggalWaktu = it }, label = { Text("Tanggal & Jam Ujian") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = tautanAtauRuang, onValueChange = { tautanAtauRuang = it }, label = { Text("Link Soal / Ruang Ujian") }, minLines = 2, maxLines = 3, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateUlanganUan(kelas, mapel, jenisUjian, tanggalWaktu, tautanAtauRuang)
+                                        mapel = ""; tanggalWaktu = ""; tautanAtauRuang = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Jadwal Ujian") }
                             }
                         }
                     }
@@ -783,12 +864,10 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada jadwal Ulangan atau UAN.") }
                     } else {
                         items(ulanganUanList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.jenisUjian} • ${item.mapel} (Kelas ${item.kelas})", style = MaterialTheme.typography.titleSmall)
-                                    Text("Waktu: ${item.tanggalWaktu}", style = MaterialTheme.typography.bodySmall)
-                                    Text("Info/Link: ${item.tautanAtauRuang}", style = MaterialTheme.typography.bodyMedium)
-                                }
+                            ModernCard {
+                                Text("${item.jenisUjian} • ${item.mapel} (Kelas ${item.kelas})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Waktu: ${item.tanggalWaktu}", style = MaterialTheme.typography.bodySmall)
+                                Text("Info/Link: ${item.tautanAtauRuang}", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
@@ -802,49 +881,53 @@ fun MainAppScreen(
                 var siswaNama by remember { mutableStateOf("") }
                 var status by remember { mutableStateOf(AttendanceStatus.HADIR) }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageAcademic) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Catat Absensi Siswa", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = tanggal, onValueChange = { tanggal = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                        items(AttendanceStatus.entries) { st ->
-                                            FilterChip(
-                                                selected = status == st,
-                                                onClick = { status = st },
-                                                label = { Text(st.label) }
-                                            )
-                                        }
+                        item(key = "absensi_form") {
+                            ModernCard {
+                                Text("Catat Absensi Siswa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = tanggal, onValueChange = { tanggal = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    items(AttendanceStatus.entries) { st ->
+                                        FilterChip(
+                                            selected = status == st,
+                                            onClick = { status = st },
+                                            shape = ChipShape,
+                                            label = { Text(st.label) }
+                                        )
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateAbsensi(tanggal, kelas, siswaId, siswaNama, status)
-                                            siswaId = ""; siswaNama = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Absensi") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "Absensi",
-                                                absensiList.map { "${it.siswaNama} (${it.kelas})" to "${it.tanggal} - ${it.status.label}" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap Absensi ke Spreadsheet") }
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateAbsensi(tanggal, kelas, siswaId, siswaNama, status)
+                                        siswaId = ""; siswaNama = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Absensi") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "Absensi",
+                                            absensiList.map { "${it.siswaNama} (${it.kelas})" to "${it.tanggal} - ${it.status.label}" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap Absensi ke Spreadsheet") }
                             }
                         }
                     }
@@ -852,11 +935,9 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada data absensi tercatat.") }
                     } else {
                         items(absensiList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.siswaNama} • Kelas ${item.kelas}", style = MaterialTheme.typography.titleSmall)
-                                    Text("Tanggal: ${item.tanggal} • Status: ${item.status.label}", style = MaterialTheme.typography.bodySmall)
-                                }
+                            ModernCard {
+                                Text("${item.siswaNama} • Kelas ${item.kelas}", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Tanggal: ${item.tanggal} • Status: ${item.status.label}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -871,44 +952,47 @@ fun MainAppScreen(
                 var jenisPenilaian by remember { mutableStateOf("Tugas/UH") }
                 var skorText by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageAcademic) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Input Nilai Siswa", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = jenisPenilaian, onValueChange = { jenisPenilaian = it }, label = { Text("Jenis Penilaian (UTS/UAS/Tugas)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = skorText, onValueChange = { skorText = it }, label = { Text("Skor (0 - 100)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            val skorVal = skorText.toDoubleOrNull() ?: -1.0
-                                            onCreateNilai(kelas, mapel, siswaId, siswaNama, jenisPenilaian, skorVal)
-                                            mapel = ""; siswaId = ""; siswaNama = ""; skorText = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Nilai") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "Nilai",
-                                                nilaiList.map { "${it.siswaNama} (${it.kelas})" to "${it.mapel} [${it.jenisPenilaian}] = ${it.skor}" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap Nilai ke Spreadsheet") }
-                                }
+                        item(key = "nilai_form") {
+                            ModernCard {
+                                Text("Input Nilai Siswa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = mapel, onValueChange = { mapel = it }, label = { Text("Mata Pelajaran") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = jenisPenilaian, onValueChange = { jenisPenilaian = it }, label = { Text("Jenis Penilaian (UTS/UAS/Tugas)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = skorText, onValueChange = { skorText = it }, label = { Text("Skor (0 - 100)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        val skorVal = skorText.toDoubleOrNull() ?: -1.0
+                                        onCreateNilai(kelas, mapel, siswaId, siswaNama, jenisPenilaian, skorVal)
+                                        mapel = ""; siswaId = ""; siswaNama = ""; skorText = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Nilai") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "Nilai",
+                                            nilaiList.map { "${it.siswaNama} (${it.kelas})" to "${it.mapel} [${it.jenisPenilaian}] = ${it.skor}" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap Nilai ke Spreadsheet") }
                             }
                         }
                     }
@@ -916,11 +1000,9 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada data nilai tersimpan.") }
                     } else {
                         items(nilaiList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.siswaNama} • ${item.mapel} (${item.jenisPenilaian})", style = MaterialTheme.typography.titleSmall)
-                                    Text("Kelas: ${item.kelas} • Skor: ${item.skor}", style = MaterialTheme.typography.bodySmall)
-                                }
+                            ModernCard {
+                                Text("${item.siswaNama} • ${item.mapel} (${item.jenisPenilaian})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Kelas: ${item.kelas} • Skor: ${item.skor}", style = MaterialTheme.typography.bodySmall)
                             }
                         }
                     }
@@ -935,43 +1017,46 @@ fun MainAppScreen(
                 var statusPenyaluran by remember { mutableStateOf("Tersalurkan") }
                 var catatan by remember { mutableStateOf("") }
 
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 16.dp)
+                ) {
                     if (canManageBansos) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Catat Penerima KIP, MBG & Bansos", style = MaterialTheme.typography.titleSmall)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = program, onValueChange = { program = it }, label = { Text("Program (KIP / MBG / Bansos)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa Penerima") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = statusPenyaluran, onValueChange = { statusPenyaluran = it }, label = { Text("Status Penyaluran") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = catatan, onValueChange = { catatan = it }, label = { Text("Catatan") }, minLines = 2, maxLines = 3, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onCreateBansos(program, siswaId, siswaNama, kelas, statusPenyaluran, catatan)
-                                            siswaId = ""; siswaNama = ""; catatan = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan Data Bantuan") }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedButton(
-                                        onClick = {
-                                            onExportModuleToSheet(
-                                                "KIP_MBG_Bansos",
-                                                bansosList.map { "${it.siswaNama} (${it.kelas})" to "${it.program} - ${it.statusPenyaluran} (${it.catatan})" }
-                                            )
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Rekap KIP/MBG/Bansos ke Spreadsheet") }
-                                }
+                        item(key = "bansos_form") {
+                            ModernCard {
+                                Text("Catat Penerima KIP, MBG & Bansos", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = program, onValueChange = { program = it }, label = { Text("Program (KIP / MBG / Bansos)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaId, onValueChange = { siswaId = it }, label = { Text("UID Siswa") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = siswaNama, onValueChange = { siswaNama = it }, label = { Text("Nama Siswa Penerima") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = statusPenyaluran, onValueChange = { statusPenyaluran = it }, label = { Text("Status Penyaluran") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = catatan, onValueChange = { catatan = it }, label = { Text("Catatan") }, minLines = 2, maxLines = 3, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onCreateBansos(program, siswaId, siswaNama, kelas, statusPenyaluran, catatan)
+                                        siswaId = ""; siswaNama = ""; catatan = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan Data Bantuan") }
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedButton(
+                                    onClick = {
+                                        onExportModuleToSheet(
+                                            "KIP_MBG_Bansos",
+                                            bansosList.map { "${it.siswaNama} (${it.kelas})" to "${it.program} - ${it.statusPenyaluran} (${it.catatan})" }
+                                        )
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Rekap KIP/MBG/Bansos ke Spreadsheet") }
                             }
                         }
                     }
@@ -979,53 +1064,76 @@ fun MainAppScreen(
                         item { EmptyModuleCard("Belum ada data KIP, MBG & Bansos.") }
                     } else {
                         items(bansosList, key = { it.id }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("${item.program} • ${item.siswaNama} (${item.kelas})", style = MaterialTheme.typography.titleSmall)
-                                    Text("Status: ${item.statusPenyaluran}", style = MaterialTheme.typography.bodySmall)
-                                    if (item.catatan.isNotBlank()) Text(item.catatan, style = MaterialTheme.typography.bodyMedium)
-                                }
+                            ModernCard {
+                                Text("${item.program} • ${item.siswaNama} (${item.kelas})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                                Text("Status: ${item.statusPenyaluran}", style = MaterialTheme.typography.bodySmall)
+                                if (item.catatan.isNotBlank()) Text(item.catatan, style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                     }
                 }
             }
 
+            AppModule.FORUM -> {
+                ForumScreenSection(
+                    currentUser = currentUser,
+                    posts = forumPosts,
+                    onCreatePost = onCreateForumPost,
+                    onReplyPost = onReplyForumPost,
+                    onDeletePost = onDeleteForumPost
+                )
+            }
+
+            AppModule.PERTEMANAN -> {
+                PertemananScreenSection(
+                    currentUser = currentUser,
+                    allUsers = directoryUsers,
+                    friends = friendsList,
+                    incomingRequests = incomingFriendRequests,
+                    outgoingRequests = outgoingFriendRequests,
+                    onSendFriendRequest = onSendFriendRequest,
+                    onAcceptFriendRequest = onAcceptFriendRequest,
+                    onRejectFriendRequest = onRejectFriendRequest,
+                    onAddFriendByQrPayload = onAddFriendByQrPayload
+                )
+            }
+
             AppModule.AKUN_SAYA -> {
                 var editName by remember { mutableStateOf(currentUser.fullName) }
                 var editKelas by remember { mutableStateOf(currentUser.kelas) }
 
-                Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Akun Saya", style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text("Username: ${currentUser.username}")
-                        Text("Email: ${currentUser.email}")
-                        Text("Peran: ${currentUser.role.label}")
-                        Text("UID: ${currentUser.uid}")
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedTextField(
-                            value = editName,
-                            onValueChange = { editName = it },
-                            label = { Text("Nama Lengkap") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = editKelas,
-                            onValueChange = { editKelas = it },
-                            label = { Text("Kelas") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Button(
-                            onClick = { onUpdateSelfProfile(editName, editKelas) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Simpan Perubahan Profil")
-                        }
+                ModernCard {
+                    Text("Akun Saya", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text("Username: ${currentUser.username}")
+                    Text("Email: ${currentUser.email}")
+                    Text("Peran: ${currentUser.role.label}")
+                    Text("UID: ${currentUser.uid}")
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = editName,
+                        onValueChange = { editName = it },
+                        label = { Text("Nama Lengkap") },
+                        singleLine = true,
+                        shape = InputShape,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = editKelas,
+                        onValueChange = { editKelas = it },
+                        label = { Text("Kelas") },
+                        singleLine = true,
+                        shape = InputShape,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = { onUpdateSelfProfile(editName, editKelas) },
+                        shape = InputShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Simpan Perubahan Profil")
                     }
                 }
             }
@@ -1041,94 +1149,96 @@ fun MainAppScreen(
                     var selectedRole by remember { mutableStateOf(UserRole.GURU) }
                     var roleMenuExpanded by remember { mutableStateOf(false) }
 
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Pengaturan Google Apps Script (Web App URL)", style = MaterialTheme.typography.titleMedium)
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(
-                                        value = scriptUrlInput,
-                                        onValueChange = { scriptUrlInput = it },
-                                        label = { Text("https://script.google.com/macros/s/.../exec") },
-                                        singleLine = true,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = { onSaveAppsScriptUrl(scriptUrlInput) },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Simpan URL Apps Script") }
-                                }
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(bottom = 16.dp)
+                    ) {
+                        item(key = "admin_script_url") {
+                            ModernCard {
+                                Text("Pengaturan Google Apps Script (Web App URL)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(
+                                    value = scriptUrlInput,
+                                    onValueChange = { scriptUrlInput = it },
+                                    label = { Text("https://script.google.com/macros/s/.../exec") },
+                                    singleLine = true,
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = { onSaveAppsScriptUrl(scriptUrlInput) },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Simpan URL Apps Script") }
                             }
                         }
 
-                        item {
-                            Card(modifier = Modifier.fillMaxWidth()) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Panel Admin Utama — Daftarkan Akun", style = MaterialTheme.typography.titleMedium)
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Nama Lengkap") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password Awal (min. 6 karakter)") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                    Box {
-                                        OutlinedButton(
-                                            onClick = { roleMenuExpanded = true },
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text("Jabatan / Peran: ${selectedRole.label}")
-                                        }
-                                        DropdownMenu(
-                                            expanded = roleMenuExpanded,
-                                            onDismissRequest = { roleMenuExpanded = false }
-                                        ) {
-                                            UserRole.registrableRoles().forEach { role ->
-                                                DropdownMenuItem(
-                                                    text = { Text(role.label) },
-                                                    onClick = {
-                                                        selectedRole = role
-                                                        roleMenuExpanded = false
-                                                    }
-                                                )
-                                            }
+                        item(key = "admin_register_user") {
+                            ModernCard {
+                                Text("Panel Admin Utama — Daftarkan Akun", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                Spacer(modifier = Modifier.height(8.dp))
+                                OutlinedTextField(value = fullName, onValueChange = { fullName = it }, label = { Text("Nama Lengkap") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("Username") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Password Awal (min. 6 karakter)") }, singleLine = true, shape = InputShape, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                OutlinedTextField(value = kelas, onValueChange = { kelas = it }, label = { Text("Kelas (mis. 6A)") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Box {
+                                    OutlinedButton(
+                                        onClick = { roleMenuExpanded = true },
+                                        shape = InputShape,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Jabatan / Peran: ${selectedRole.label}")
+                                    }
+                                    DropdownMenu(
+                                        expanded = roleMenuExpanded,
+                                        onDismissRequest = { roleMenuExpanded = false }
+                                    ) {
+                                        UserRole.registrableRoles().forEach { role ->
+                                            DropdownMenuItem(
+                                                text = { Text(role.label) },
+                                                onClick = {
+                                                    selectedRole = role
+                                                    roleMenuExpanded = false
+                                                }
+                                            )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(
-                                        onClick = {
-                                            onRegisterUser(fullName, username, email, password, selectedRole, kelas)
-                                            fullName = ""; username = ""; email = ""; password = ""; kelas = ""
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) { Text("Daftarkan Pengguna") }
                                 }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Button(
+                                    onClick = {
+                                        onRegisterUser(fullName, username, email, password, selectedRole, kelas)
+                                        fullName = ""; username = ""; email = ""; password = ""; kelas = ""
+                                    },
+                                    shape = InputShape,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Daftarkan Pengguna") }
                             }
                         }
 
-                        item {
-                            Text("Akun Terdaftar (${registeredUsers.size})", style = MaterialTheme.typography.titleMedium)
+                        item(key = "admin_user_list_header") {
+                            Text("Akun Terdaftar (${registeredUsers.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         }
 
                         items(registeredUsers, key = { it.uid }) { item ->
-                            Card(modifier = Modifier.fillMaxWidth()) {
+                            ModernCard {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(item.fullName, style = MaterialTheme.typography.bodyLarge)
+                                        Text(item.fullName, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                                         Text(
                                             "${item.role.label} • Kelas: ${item.kelas} • ${item.email} • ${if (item.isActive) "AKTIF" else "NONAKTIF"}",
-                                            style = MaterialTheme.typography.bodySmall
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
                                     if (item.role != UserRole.ADMIN_UTAMA) {
@@ -1148,11 +1258,11 @@ fun MainAppScreen(
 
 @Composable
 private fun EmptyModuleCard(message: String) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    ModernCard {
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            modifier = Modifier.padding(16.dp)
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
