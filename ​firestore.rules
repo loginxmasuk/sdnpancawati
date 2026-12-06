@@ -1,248 +1,176 @@
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
     function isSignedIn() {
-      return request.auth != null && request.auth.token.email != null;
+      return request.auth != null;
     }
 
-    function normalizedAuthEmail() {
-      return request.auth.token.email.lower();
+    function userDocPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
     }
 
-    function currentUserDoc() {
-      return get(/databases/$(database)/documents/registered_users/$(request.auth.uid));
+    function hasUserProfile() {
+      return isSignedIn() && exists(userDocPath(request.auth.uid));
     }
 
-    function isRegisteredActiveUser() {
-      return isSignedIn()
-        && currentUserDoc().exists()
-        && currentUserDoc().data.isActive == true
-        && currentUserDoc().data.email.lower() == normalizedAuthEmail();
+    function currentUserData() {
+      return get(userDocPath(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasUserProfile() &&
+        (!("isActive" in currentUserData()) || currentUserData().isActive == true);
     }
 
     function userRole() {
-      return isRegisteredActiveUser() ? currentUserDoc().data.role : '';
+      return hasUserProfile() && ("role" in currentUserData())
+        ? currentUserData().role
+        : "";
     }
 
     function userKelas() {
-      return isRegisteredActiveUser() ? currentUserDoc().data.kelas : '';
+      return hasUserProfile() && ("kelas" in currentUserData())
+        ? currentUserData().kelas
+        : "";
     }
 
     function isAdminUtama() {
-      return userRole() == 'ADMIN_UTAMA';
+      return isSignedIn() && (
+        userRole() == "ADMIN_UTAMA" ||
+        request.auth.token.email == "sdnpancawatiku@gmail.com"
+      );
     }
 
     function isKepalaSekolah() {
-      return userRole() == 'KEPALA_SEKOLAH';
+      return isActiveUser() && userRole() == "KEPALA_SEKOLAH";
     }
 
     function isWaliKelas() {
-      return userRole() == 'WALI_KELAS';
+      return isActiveUser() && userRole() == "WALI_KELAS";
     }
 
-    function isGuru() {
-      return userRole() == 'GURU';
+    function isGuruOrStaf() {
+      return isActiveUser() && (userRole() == "GURU" || userRole() == "STAF");
     }
 
-    function isValidRole(role) {
-      return role in [
-        'ADMIN_UTAMA',
-        'KEPALA_SEKOLAH',
-        'WALI_KELAS',
-        'GURU',
-        'STAF',
-        'SISWA'
-      ];
+    function isFullControl() {
+      return isAdminUtama() || isKepalaSekolah();
     }
 
-    function isValidUserPayload(data) {
-      return data.keys().hasAll([
-          'uid',
-          'packageName',
-          'fullName',
-          'username',
-          'email',
-          'role',
-          'kelas',
-          'isActive',
-          'registeredBy'
-        ])
-        && data.packageName == 'pancawati.sdn'
-        && data.fullName is string && data.fullName.size() > 0
-        && data.username is string && data.username.size() > 0
-        && data.email is string && data.email.size() > 3
-        && isValidRole(data.role)
-        && data.kelas is string
-        && data.isActive is bool
-        && data.registeredBy is string;
+    // 1. Profil & Akun Pengguna
+    match /users/{userId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isAdminUtama()
+      );
+      allow update: if isSignedIn() && (
+        request.auth.uid == userId ||
+        isAdminUtama()
+      );
+      allow delete: if isAdminUtama();
     }
 
-    function isSelfStudentCreate(userId, data) {
-      return isSignedIn()
-        && request.auth.uid == userId
-        && data.uid == request.auth.uid
-        && isValidUserPayload(data)
-        && data.role == 'SISWA'
-        && data.email.lower() == normalizedAuthEmail()
-        && data.isActive == true
-        && data.registeredBy == 'SELF_SISWA'
-        && data.kelas is string && data.kelas.size() > 0 && data.kelas != '-';
+    // 2. Warga & Jadwal Piket
+    match /warga_piket/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isFullControl() || (
+        isWaliKelas() &&
+        request.resource.data.kelas == userKelas()
+      );
+      allow update, delete: if isFullControl() || (
+        isWaliKelas() && (
+          resource.data.targetUid == request.auth.uid ||
+          resource.data.kelas == userKelas()
+        )
+      );
     }
 
-    function canReadNilaiRecord(recordData) {
-      return isRegisteredActiveUser()
-        && (
-          userRole() in ['ADMIN_UTAMA', 'KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF']
-          || (userRole() == 'SISWA' && recordData.siswaId == request.auth.uid)
-        );
-    }
-
-    function canWriteKelasRecord(kelas) {
-      return isAdminUtama()
-        || isKepalaSekolah()
-        || isGuru()
-        || (isWaliKelas() && kelas is string && kelas.size() > 0 && kelas == userKelas());
-    }
-
-    function isValidPengumumanPayload(data) {
-      return data.keys().hasAll([
-          'judul',
-          'isi',
-          'authorUid',
-          'authorName',
-          'authorRole'
-        ])
-        && data.judul is string && data.judul.size() > 0
-        && data.isi is string && data.isi.size() > 0
-        && data.authorUid is string && data.authorUid == request.auth.uid
-        && data.authorName is string && data.authorName.size() > 0
-        && data.authorRole is string;
-    }
-
-    function isValidAbsensiPayload(data) {
-      return data.keys().hasAll([
-          'tanggal',
-          'kelas',
-          'siswaId',
-          'siswaNama',
-          'status',
-          'recordedByUid'
-        ])
-        && data.tanggal is string && data.tanggal.size() > 0
-        && data.kelas is string && data.kelas.size() > 0
-        && data.siswaId is string && data.siswaId.size() > 0
-        && data.siswaNama is string && data.siswaNama.size() > 0
-        && data.status in ['HADIR', 'IZIN', 'SAKIT', 'ALPA']
-        && data.recordedByUid is string;
-    }
-
-    function isValidNilaiPayload(data) {
-      return data.keys().hasAll([
-          'kelas',
-          'mapel',
-          'siswaId',
-          'siswaNama',
-          'jenisPenilaian',
-          'skor',
-          'gradedByUid'
-        ])
-        && data.kelas is string && data.kelas.size() > 0
-        && data.mapel is string && data.mapel.size() > 0
-        && data.siswaId is string && data.siswaId.size() > 0
-        && data.siswaNama is string && data.siswaNama.size() > 0
-        && data.jenisPenilaian is string && data.jenisPenilaian.size() > 0
-        && (data.skor is int || data.skor is float)
-        && data.skor >= 0 && data.skor <= 100
-        && data.gradedByUid is string;
-    }
-
-    // 1. Akun Terdaftar
-    match /registered_users/{userId} {
-      allow read: if isAdminUtama()
-        || (isSignedIn() && resource.data.email.lower() == normalizedAuthEmail());
-
-      allow create: if isSelfStudentCreate(userId, request.resource.data)
-        || (
-          isAdminUtama()
-          && isValidUserPayload(request.resource.data)
-          && request.resource.data.role != 'ADMIN_UTAMA'
-        );
-
-      allow update: if isAdminUtama()
-        && isValidUserPayload(request.resource.data)
-        && request.resource.data.uid == resource.data.uid
-        && request.resource.data.email == resource.data.email
-        && (resource.data.role != 'ADMIN_UTAMA' || request.resource.data.role == 'ADMIN_UTAMA');
-
-      allow delete: if isAdminUtama()
-        && resource.data.role != 'ADMIN_UTAMA';
-    }
-
-    // 2. Pengumuman Sekolah
-    match /pengumuman/{docId} {
-      allow read: if isRegisteredActiveUser();
-
-      allow create: if isRegisteredActiveUser()
-        && userRole() in ['ADMIN_UTAMA', 'KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF']
-        && isValidPengumumanPayload(request.resource.data);
-
-      allow update: if isRegisteredActiveUser()
-        && isValidPengumumanPayload(request.resource.data)
-        && request.resource.data.authorUid == resource.data.authorUid
-        && (
-          isAdminUtama()
-          || (userRole() in ['KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF'] && resource.data.authorUid == request.auth.uid)
-        );
-
-      allow delete: if isRegisteredActiveUser()
-        && (
-          isAdminUtama()
-          || (userRole() in ['KEPALA_SEKOLAH', 'WALI_KELAS', 'GURU', 'STAF'] && resource.data.authorUid == request.auth.uid)
-        );
-    }
-
-    // 3. Absensi Siswa
+    // 3. Absensi Harian & Sinkronisasi Piket
     match /absensi/{docId} {
-      allow read: if isRegisteredActiveUser();
-
-      allow create: if isRegisteredActiveUser()
-        && isValidAbsensiPayload(request.resource.data)
-        && canWriteKelasRecord(request.resource.data.kelas)
-        && request.resource.data.recordedByUid == request.auth.uid;
-
-      allow update: if isRegisteredActiveUser()
-        && isValidAbsensiPayload(request.resource.data)
-        && canWriteKelasRecord(resource.data.kelas)
-        && canWriteKelasRecord(request.resource.data.kelas)
-        && request.resource.data.recordedByUid == resource.data.recordedByUid;
-
-      allow delete: if isRegisteredActiveUser()
-        && (isAdminUtama() || isKepalaSekolah());
+      allow read: if isSignedIn();
+      allow create: if isFullControl() ||
+        isWaliKelas() ||
+        isGuruOrStaf() ||
+        isActiveUser();
+      allow update, delete: if isFullControl() || (
+        isWaliKelas() && (
+          resource.data.siswaId == request.auth.uid ||
+          resource.data.recordedByUid == request.auth.uid ||
+          resource.data.kelas == userKelas()
+        )
+      );
     }
 
-    // 4. Nilai Siswa (Siswa hanya membaca nilainya sendiri)
-    match /nilai/{docId} {
-      allow read: if canReadNilaiRecord(resource.data);
+    // 4. Forum & Balasan Diskusi
+    match /forum_posts/{postId} {
+      allow read: if isSignedIn();
+      allow create: if isActiveUser() || isAdminUtama();
+      allow update: if isFullControl() ||
+        (isSignedIn() && resource.data.authorUid == request.auth.uid);
+      allow delete: if isFullControl() ||
+        (isSignedIn() && resource.data.authorUid == request.auth.uid);
 
-      allow create: if isRegisteredActiveUser()
-        && isValidNilaiPayload(request.resource.data)
-        && canWriteKelasRecord(request.resource.data.kelas)
-        && request.resource.data.gradedByUid == request.auth.uid;
-
-      allow update: if isRegisteredActiveUser()
-        && isValidNilaiPayload(request.resource.data)
-        && canWriteKelasRecord(resource.data.kelas)
-        && canWriteKelasRecord(request.resource.data.kelas)
-        && request.resource.data.gradedByUid == resource.data.gradedByUid;
-
-      allow delete: if isRegisteredActiveUser()
-        && (isAdminUtama() || isKepalaSekolah());
+      match /replies/{replyId} {
+        allow read: if isSignedIn();
+        allow create: if isActiveUser() || isAdminUtama();
+        allow update, delete: if isFullControl() ||
+          (isSignedIn() && resource.data.authorUid == request.auth.uid);
+      }
     }
 
-    match /{document=**} {
-      allow read, write: if false;
+    // 5. Pertemanan & Permintaan Pertemanan
+    match /friend_requests/{reqId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
+      allow update: if isSignedIn() && (
+        resource.data.toUid == request.auth.uid ||
+        resource.data.fromUid == request.auth.uid ||
+        isAdminUtama()
+      );
+      allow delete: if isSignedIn() && (
+        resource.data.fromUid == request.auth.uid ||
+        resource.data.toUid == request.auth.uid ||
+        isAdminUtama()
+      );
+    }
+
+    match /friends/{ownerUid}/list/{friendUid} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn() && (
+        request.auth.uid == ownerUid ||
+        request.auth.uid == friendUid ||
+        isAdminUtama()
+      );
+      allow delete: if isSignedIn() && (
+        request.auth.uid == ownerUid ||
+        isAdminUtama()
+      );
+    }
+
+    // 6. Modul Sekolah Lainnya (Eskul, Mading, Pengumuman, Belajar Daring, Perpustakaan, Ulangan/UAN, Nilai, KIP/MBG/Bansos)
+    match /{moduleCollection}/{docId} {
+      allow read: if isSignedIn() && moduleCollection in [
+        "eskul",
+        "mading",
+        "pengumuman",
+        "belajar_daring",
+        "perpustakaan",
+        "ulangan_uan",
+        "nilai",
+        "bansos"
+      ];
+      allow create, update, delete: if isSignedIn() && moduleCollection in [
+        "eskul",
+        "mading",
+        "pengumuman",
+        "belajar_daring",
+        "perpustakaan",
+        "ulangan_uan",
+        "nilai",
+        "bansos"
+      ] && (isFullControl() || isWaliKelas() || isGuruOrStaf() || isActiveUser());
     }
   }
 }
