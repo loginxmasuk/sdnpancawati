@@ -20,6 +20,12 @@ enum class AttendanceStatus(val label: String) {
     ALPA("Alpa")
 }
 
+enum class FriendRequestStatus(val label: String) {
+    PENDING("Menunggu"),
+    ACCEPTED("Diterima"),
+    REJECTED("Ditolak")
+}
+
 enum class AppModule(val title: String) {
     BERANDA("Beranda"),
     WARGA_PIKET("Warga & Piket"),
@@ -32,6 +38,8 @@ enum class AppModule(val title: String) {
     ABSENSI("Absensi"),
     NILAI("Nilai"),
     KIP_MBG_BANSOS("KIP, MBG & Bansos"),
+    FORUM("Forum"),
+    PERTEMANAN("Pertemanan"),
     AKUN_SAYA("Akun Saya"),
     PANEL_ADMIN("Panel Admin")
 }
@@ -44,7 +52,9 @@ data class RegisteredUser(
     val role: UserRole = UserRole.SISWA,
     val kelas: String = "",
     val isActive: Boolean = true
-)
+) {
+    fun qrPayload(): String = "pancawati.sdn:user:$uid"
+}
 
 data class WargaPiketItem(
     val id: String = "",
@@ -132,4 +142,51 @@ data class BansosItem(
     val kelas: String = "",
     val statusPenyaluran: String = "",
     val catatan: String = ""
+)
+
+data class ForumReplyItem(
+    val id: String = "",
+    val postId: String = "",
+    val content: String = "",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
+    val createdAt: Long = 0L
+)
+
+data class ForumPostItem(
+    val id: String = "",
+    val title: String = "",
+    val content: String = "",
+    val category: String = "Umum",
+    val authorUid: String = "",
+    val authorName: String = "",
+    val authorRole: String = "",
+    val authorKelas: String = "",
+    val createdAt: Long = 0L,
+    val replies: List<ForumReplyItem> = emptyList()
+)
+
+data class FriendRequestItem(
+    val id: String = "",
+    val fromUid: String = "",
+    val fromName: String = "",
+    val fromUsername: String = "",
+    val fromKelas: String = "",
+    val fromRole: UserRole = UserRole.SISWA,
+    val toUid: String = "",
+    val toName: String = "",
+    val toUsername: String = "",
+    val status: FriendRequestStatus = FriendRequestStatus.PENDING,
+    val createdAt: Long = 0L
+)
+
+data class FriendItem(
+    val uid: String = "",
+    val fullName: String = "",
+    val username: String = "",
+    val email: String = "",
+    val role: UserRole = UserRole.SISWA,
+    val kelas: String = "",
+    val since: Long = 0L
 )
