@@ -9,9 +9,7 @@ enum class UserRole(val label: String) {
     SISWA("Siswa");
 
     companion object {
-        fun registrableRoles(): List<UserRole> {
-            return listOf(KEPALA_SEKOLAH, WALI_KELAS, GURU, STAF, SISWA)
-        }
+        fun registrableRoles(): List<UserRole> = entries.filter { it != ADMIN_UTAMA }
     }
 }
 
@@ -30,10 +28,10 @@ enum class AppModule(val title: String) {
     PENGUMUMAN("Pengumuman"),
     BELAJAR_DARING("Belajar Daring"),
     PERPUSTAKAAN("Perpustakaan"),
-    ULANGAN_UAN("Ulangan/Uan"),
+    ULANGAN_UAN("Ulangan / UAN"),
     ABSENSI("Absensi"),
     NILAI("Nilai"),
-    KIP_MBG_BANSOS("KIP/MBG/Bansos"),
+    KIP_MBG_BANSOS("KIP, MBG & Bansos"),
     FORUM("Forum"),
     PERTEMANAN("Pertemanan"),
     AKUN_SAYA("Akun Saya"),
