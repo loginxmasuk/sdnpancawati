@@ -58,10 +58,13 @@ data class RegisteredUser(
 
 data class WargaPiketItem(
     val id: String = "",
-    val hari: String = "",
+    val hari: String = "Senin",
     val namaPetugas: String = "",
+    val kategoriJabatan: String = "Siswa",
+    val kelas: String = "Kelas 1",
     val jabatan: String = "",
-    val tugasPiket: String = ""
+    val tugasPiket: String = "",
+    val targetUid: String = ""
 )
 
 data class EskulItem(
