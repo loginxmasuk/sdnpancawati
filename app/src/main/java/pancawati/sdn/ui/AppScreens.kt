@@ -357,7 +357,20 @@ fun MainAppScreen(
     ) -> Unit,
     onToggleActive: (RegisteredUser) -> Unit,
     onUpdateSelfProfile: (fullName: String, kelas: String) -> Unit,
-    onCreateWargaPiket: (hari: String, namaPetugas: String, jabatan: String, tugasPiket: String) -> Unit,
+    onSaveWargaPiket: (
+        existingId: String?,
+        namaLengkap: String,
+        kategoriJabatan: String,
+        kelas: String,
+        hariPiket: String,
+        tugasPiket: String,
+        targetUid: String
+    ) -> Unit,
+    onDeleteWargaPiket: (item: WargaPiketItem) -> Unit,
+    onSyncAbsensiAndPiket: (
+        targetRows: List<WargaPiketRowUi>,
+        status: AttendanceStatus
+    ) -> Unit,
     onCreateEskul: (namaEskul: String, pembina: String, jadwal: String, keterangan: String) -> Unit,
     onCreateMading: (kategori: String, judul: String, karyaOleh: String, kelas: String, isi: String) -> Unit,
     onCreatePengumuman: (judul: String, isi: String) -> Unit,
@@ -513,61 +526,15 @@ fun MainAppScreen(
             }
 
             AppModule.WARGA_PIKET -> {
-                var hari by remember { mutableStateOf("") }
-                var namaPetugas by remember { mutableStateOf("") }
-                var jabatan by remember { mutableStateOf("") }
-                var tugasPiket by remember { mutableStateOf("") }
-
-                LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 16.dp)
-                ) {
-                    if (canManageSchoolInfo) {
-                        item(key = "piket_form") {
-                            ModernCard {
-                                Text("Tambah Data Warga & Jadwal Piket", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = hari, onValueChange = { hari = it }, label = { Text("Hari / Kelompok") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = namaPetugas, onValueChange = { namaPetugas = it }, label = { Text("Nama Warga / Petugas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = jabatan, onValueChange = { jabatan = it }, label = { Text("Jabatan / Kelas") }, singleLine = true, shape = InputShape, modifier = Modifier.fillMaxWidth())
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedTextField(value = tugasPiket, onValueChange = { tugasPiket = it }, label = { Text("Tugas Piket") }, minLines = 2, maxLines = 4, shape = InputShape, modifier = Modifier.fillMaxWidth())
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Button(
-                                    onClick = {
-                                        onCreateWargaPiket(hari, namaPetugas, jabatan, tugasPiket)
-                                        hari = ""; namaPetugas = ""; jabatan = ""; tugasPiket = ""
-                                    },
-                                    shape = InputShape,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Simpan Warga & Piket") }
-                                Spacer(modifier = Modifier.height(6.dp))
-                                OutlinedButton(
-                                    onClick = {
-                                        onExportModuleToSheet(
-                                            "Warga_Piket",
-                                            wargaPiketList.map { "${it.namaPetugas} (${it.hari})" to "${it.jabatan} - ${it.tugasPiket}" }
-                                        )
-                                    },
-                                    shape = InputShape,
-                                    modifier = Modifier.fillMaxWidth()
-                                ) { Text("Rekap Warga & Piket ke Spreadsheet") }
-                            }
-                        }
-                    }
-                    if (wargaPiketList.isEmpty()) {
-                        item { EmptyModuleCard("Belum ada data warga & piket.") }
-                    } else {
-                        items(wargaPiketList, key = { it.id }) { item ->
-                            ModernCard {
-                                Text("${item.namaPetugas} (${item.jabatan})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                                Text("Hari: ${item.hari} • Tugas: ${item.tugasPiket}", style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
+                WargaPiketModuleSection(
+                    currentUser = currentUser,
+                    directoryUsers = directoryUsers,
+                    wargaPiketList = wargaPiketList,
+                    absensiList = absensiList,
+                    onSaveWargaPiket = onSaveWargaPiket,
+                    onDeleteWargaPiket = onDeleteWargaPiket,
+                    onSyncAbsensiAndPiket = onSyncAbsensiAndPiket
+                )
             }
 
             AppModule.ESKUL -> {
