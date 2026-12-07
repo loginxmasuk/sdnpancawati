@@ -82,7 +82,6 @@ service cloud.firestore {
       ];
     }
 
-    // 1. Profil & Direktori Pengguna
     match /users/{userId} {
       allow read: if isSignedIn();
       allow create: if isSignedIn() && (
@@ -104,7 +103,23 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 2. Warga & Jadwal Piket
+    match /eskul_pembina/{docId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isFullControl();
+    }
+
+    match /eskul_peserta/{docId} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if isActiveUser() || isAdmin();
+    }
+
+    match /eskul_dokumentasi/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isStaffOrTeacher() || isAdmin();
+      allow update, delete: if isFullControl() ||
+        (isSignedIn() && resource.data.authorUid == request.auth.uid);
+    }
+
     match /warga_piket/{docId} {
       allow read: if isSignedIn();
       allow create: if isFullControl() || (
@@ -119,7 +134,6 @@ service cloud.firestore {
       );
     }
 
-    // 3. Absensi Harian & Sinkronisasi Piket
     match /absensi/{docId} {
       allow read: if isSignedIn();
       allow create: if isActiveUser() || isAdmin();
@@ -131,7 +145,6 @@ service cloud.firestore {
       );
     }
 
-    // 4. Ekstrakurikuler & Perpustakaan
     match /eskul/{docId} {
       allow read: if isActiveUser();
       allow create, update, delete: if isStaffOrTeacher();
@@ -142,7 +155,6 @@ service cloud.firestore {
       allow create, update, delete: if isStaffOrTeacher();
     }
 
-    // 5. Mading (Sekolah & Kelas)
     match /mading/{docId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser() || isAdmin();
@@ -150,13 +162,11 @@ service cloud.firestore {
         (isSignedIn() && resource.data.authorUid == request.auth.uid);
     }
 
-    // 6. Pengumuman
     match /pengumuman/{docId} {
       allow read: if isActiveUser();
       allow create, update, delete: if isStaffOrTeacher();
     }
 
-    // 7. Belajar Daring, Ulangan / UAN & Nilai
     match /belajar_daring/{docId} {
       allow read: if isActiveUser();
       allow create, update, delete: if isTeacherOrLeader();
@@ -172,13 +182,11 @@ service cloud.firestore {
       allow create, update, delete: if isTeacherOrLeader();
     }
 
-    // 8. KIP, MBG & Bansos
     match /bansos/{docId} {
       allow read: if isActiveUser();
       allow create, update, delete: if isBansosManager();
     }
 
-    // 9. Forum & Balasan Diskusi
     match /forum_posts/{postId} {
       allow read: if isActiveUser();
       allow create: if isActiveUser() || isAdmin();
@@ -193,7 +201,6 @@ service cloud.firestore {
       }
     }
 
-    // 10. Pertemanan & Permintaan Pertemanan
     match /friend_requests/{reqId} {
       allow read: if isActiveUser();
       allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
