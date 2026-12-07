@@ -54,10 +54,8 @@ import pancawati.sdn.model.EskulItem
 import pancawati.sdn.model.EskulPembinaItem
 import pancawati.sdn.model.EskulPesertaItem
 import pancawati.sdn.model.ForumPostItem
-import pancawati.sdn.model.ForumReplyItem
 import pancawati.sdn.model.FriendItem
 import pancawati.sdn.model.FriendRequestItem
-import pancawati.sdn.model.FriendRequestStatus
 import pancawati.sdn.model.MadingItem
 import pancawati.sdn.model.NilaiItem
 import pancawati.sdn.model.PengumumanItem
@@ -69,6 +67,7 @@ import pancawati.sdn.model.WargaPiketItem
 import pancawati.sdn.ui.LoginScreen
 import pancawati.sdn.ui.MainAppScreen
 import pancawati.sdn.ui.PancawatiTheme
+import pancawati.sdn.ui.PiketSyncTarget
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
@@ -313,25 +312,6 @@ class MainActivity : ComponentActivity() {
                     return if (resId != 0) getString(resId).trim() else ""
                 }
 
-                suspend fun createFriendRequestDocument(fromUser: RegisteredUser, toUser: RegisteredUser) {
-                    val docId = "${fromUser.uid}_${toUser.uid}"
-                    db.collection("friend_requests").document(docId).set(
-                        mapOf(
-                            "fromUid" to fromUser.uid,
-                            "fromName" to fromUser.fullName,
-                            "fromUsername" to fromUser.username,
-                            "fromKelas" to fromUser.kelas,
-                            "fromRole" to fromUser.role.name,
-                            "fromEmail" to fromUser.email,
-                            "toUid" to toUser.uid,
-                            "toName" to toUser.fullName,
-                            "toUsername" to toUser.username,
-                            "status" to FriendRequestStatus.PENDING.name,
-                            "createdAt" to System.currentTimeMillis()
-                        )
-                    ).await()
-                }
-
                 suspend fun loadAllSessionData(user: RegisteredUser?) {
                     if (user == null || !user.isActive) {
                         clearSessionLists()
@@ -502,7 +482,7 @@ class MainActivity : ComponentActivity() {
                                 isLoading = isLoading,
                                 errorMessage = errorMessage,
                                 infoMessage = infoMessage,
-                                onLoginSubmit = { identifier, rawPassword ->
+                                onLoginSubmit = { identifier: String, rawPassword: String ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
@@ -638,7 +618,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSendEmailLinkClick = { emailInput ->
+                                onSendEmailLinkClick = { emailInput: String ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
@@ -665,7 +645,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onStudentRegisterSubmit = { fullName, username, email, password, kelas ->
+                                onStudentRegisterSubmit = { fullName: String, username: String, email: String, password: String, kelas: String ->
                                     lifecycleScope.launch {
                                         isLoading = true
                                         errorMessage = null
@@ -751,26 +731,26 @@ class MainActivity : ComponentActivity() {
                                 outgoingFriendRequests = outgoingFriendRequests,
                                 appsScriptUrl = appsScriptUrl,
                                 statusMessage = statusMessage,
-                                onSaveAppsScriptUrl = { newUrl ->
+                                onSaveAppsScriptUrl = { newUrl: String ->
                                     val clean = newUrl.trim()
                                     saveAppsScriptUrl(clean)
                                     appsScriptUrl = clean
                                     statusMessage = "URL Google Apps Script tersimpan."
                                 },
-                                onExportModuleToSheet = { modul, rows ->
+                                onExportModuleToSheet = { modul: String, rows: List<Pair<String, String>> ->
                                     lifecycleScope.launch {
                                         try {
                                             if (rows.isEmpty()) {
                                                 statusMessage = "Tidak ada data $modul untuk direkap."
                                             } else {
-                                                rows.forEach { (judul, detail) ->
+                                                rows.forEach { pair: Pair<String, String> ->
                                                     postRekapRow(
                                                         scriptUrl = appsScriptUrl,
                                                         modul = modul,
                                                         actor = activeUser,
                                                         kelas = activeUser.kelas,
-                                                        judulOrNama = judul,
-                                                        detailOrStatus = detail
+                                                        judulOrNama = pair.first,
+                                                        detailOrStatus = pair.second
                                                     )
                                                 }
                                                 statusMessage = "Rekap $modul (${rows.size} baris) terkirim ke Spreadsheet."
@@ -780,7 +760,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onRegisterUser = { fullName, username, email, password, role, kelas ->
+                                onRegisterUser = { fullName: String, username: String, email: String, password: String, role: UserRole, kelas: String ->
                                     lifecycleScope.launch {
                                         try {
                                             val cleanName = fullName.trim()
@@ -812,7 +792,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onToggleActive = { target ->
+                                onToggleActive = { target: RegisteredUser ->
                                     lifecycleScope.launch {
                                         try {
                                             db.collection("users").document(target.uid)
@@ -825,7 +805,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onUpdateSelfProfile = { newName, newKelas ->
+                                onUpdateSelfProfile = { newName: String, newKelas: String ->
                                     lifecycleScope.launch {
                                         try {
                                             val cleanName = newName.trim()
@@ -846,10 +826,10 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveWargaPiket = { _, _, _, _, _, _, _ -> },
-                                onDeleteWargaPiket = { _ -> },
-                                onSyncAbsensiAndPiket = { _, _ -> },
-                                onSaveEskulPembina = { existingId, pembinaVal, kategoriVal, cabangVal, hariVal, waktuVal, lokasiVal ->
+                                onSaveWargaPiket = { _: String?, _: String, _: String, _: String, _: String, _: String, _: String -> },
+                                onDeleteWargaPiket = { _: WargaPiketItem -> },
+                                onSyncAbsensiAndPiket = { _: List<PiketSyncTarget>, _: AttendanceStatus -> },
+                                onSaveEskulPembina = { existingId: String?, pembinaVal: String, kategoriVal: String, cabangVal: String, hariVal: String, waktuVal: String, lokasiVal: String ->
                                     lifecycleScope.launch {
                                         try {
                                             val isAdminOrKepsek = activeUser.role in listOf(
@@ -899,7 +879,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onDeleteEskulPembina = { item ->
+                                onDeleteEskulPembina = { item: EskulPembinaItem ->
                                     lifecycleScope.launch {
                                         try {
                                             val isAdminOrKepsek = activeUser.role in listOf(
@@ -918,7 +898,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveEskulPeserta = { existingId, namaSiswaVal, kelasVal, cabangVal ->
+                                onSaveEskulPeserta = { existingId: String?, namaSiswaVal: String, kelasVal: String, cabangVal: String ->
                                     lifecycleScope.launch {
                                         try {
                                             val isAdminOrKepsek = activeUser.role in listOf(
@@ -927,14 +907,14 @@ class MainActivity : ComponentActivity() {
                                             )
                                             val isSiswa = activeUser.role == UserRole.SISWA
                                             val appointedBranches = eskulPembinaList
-                                                .filter {
-                                                    it.isActiveAssigned && (
-                                                        it.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
+                                                .filter { item: EskulPembinaItem ->
+                                                    item.isActiveAssigned && (
+                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
                                                         )
                                                 }
-                                                .map { it.cabangEskul }
+                                                .map { item: EskulPembinaItem -> item.cabangEskul }
 
                                             val canManage = isAdminOrKepsek || appointedBranches.isNotEmpty() || isSiswa
                                             if (!canManage) {
@@ -989,7 +969,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onDeleteEskulPeserta = { peserta ->
+                                onDeleteEskulPeserta = { peserta: EskulPesertaItem ->
                                     lifecycleScope.launch {
                                         try {
                                             val isAdminOrKepsek = activeUser.role in listOf(
@@ -997,14 +977,14 @@ class MainActivity : ComponentActivity() {
                                                 UserRole.KEPALA_SEKOLAH
                                             )
                                             val appointedBranches = eskulPembinaList
-                                                .filter {
-                                                    it.isActiveAssigned && (
-                                                        it.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
+                                                .filter { item: EskulPembinaItem ->
+                                                    item.isActiveAssigned && (
+                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
                                                         )
                                                 }
-                                                .map { it.cabangEskul }
+                                                .map { item: EskulPembinaItem -> item.cabangEskul }
 
                                             if (!isAdminOrKepsek && peserta.cabangEskul !in appointedBranches) {
                                                 statusMessage = "Anda hanya dapat menghapus peserta di cabang eskul yang Anda bina."
@@ -1018,7 +998,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveEskulDokumentasi = { cabangVal, namaKelompokVal, fotoBase64Val, namaFileVal, catatanVal ->
+                                onSaveEskulDokumentasi = { cabangVal: String, namaKelompokVal: String, fotoBase64Val: String, namaFileVal: String, catatanVal: String ->
                                     lifecycleScope.launch {
                                         try {
                                             val isAdminOrKepsek = activeUser.role in listOf(
@@ -1026,14 +1006,14 @@ class MainActivity : ComponentActivity() {
                                                 UserRole.KEPALA_SEKOLAH
                                             )
                                             val appointedBranches = eskulPembinaList
-                                                .filter {
-                                                    it.isActiveAssigned && (
-                                                        it.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            it.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
+                                                .filter { item: EskulPembinaItem ->
+                                                    item.isActiveAssigned && (
+                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
+                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
                                                         )
                                                 }
-                                                .map { it.cabangEskul }
+                                                .map { item: EskulPembinaItem -> item.cabangEskul }
 
                                             if (!isAdminOrKepsek && appointedBranches.isEmpty()) {
                                                 statusMessage = "Hanya Admin Utama, Kepala Sekolah, dan Pembina Eskul yang ditunjuk yang dapat mencatat kegiatan."
@@ -1079,22 +1059,22 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onCreateEskul = { _, _, _, _ -> },
-                                onCreateMading = { _, _, _, _, _ -> },
-                                onCreatePengumuman = { _, _ -> },
-                                onCreateBelajarDaring = { _, _, _, _ -> },
-                                onCreatePerpustakaan = { _, _, _, _ -> },
-                                onCreateUlanganUan = { _, _, _, _, _ -> },
-                                onCreateAbsensi = { _, _, _, _, _ -> },
-                                onCreateNilai = { _, _, _, _, _, _ -> },
-                                onCreateBansos = { _, _, _, _, _, _ -> },
-                                onCreateForumPost = { _, _, _ -> },
-                                onReplyForumPost = { _, _ -> },
-                                onDeleteForumPost = { _ -> },
-                                onSendFriendRequest = { _ -> },
-                                onAcceptFriendRequest = { _ -> },
-                                onRejectFriendRequest = { _ -> },
-                                onAddFriendByQrPayload = { _ -> },
+                                onCreateEskul = { _: String, _: String, _: String, _: String -> },
+                                onCreateMading = { _: String, _: String, _: String, _: String, _: String -> },
+                                onCreatePengumuman = { _: String, _: String -> },
+                                onCreateBelajarDaring = { _: String, _: String, _: String, _: String -> },
+                                onCreatePerpustakaan = { _: String, _: String, _: String, _: String -> },
+                                onCreateUlanganUan = { _: String, _: String, _: String, _: String, _: String -> },
+                                onCreateAbsensi = { _: String, _: String, _: String, _: String, _: AttendanceStatus -> },
+                                onCreateNilai = { _: String, _: String, _: String, _: String, _: String, _: Double -> },
+                                onCreateBansos = { _: String, _: String, _: String, _: String, _: String, _: String -> },
+                                onCreateForumPost = { _: String, _: String, _: String -> },
+                                onReplyForumPost = { _: String, _: String -> },
+                                onDeleteForumPost = { _: String -> },
+                                onSendFriendRequest = { _: RegisteredUser -> },
+                                onAcceptFriendRequest = { _: FriendRequestItem -> },
+                                onRejectFriendRequest = { _: FriendRequestItem -> },
+                                onAddFriendByQrPayload = { _: String -> },
                                 onLogout = {
                                     lifecycleScope.launch {
                                         auth.signOut()
