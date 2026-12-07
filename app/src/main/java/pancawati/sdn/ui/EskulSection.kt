@@ -177,14 +177,14 @@ fun EskulSection(
             ESKUL_BRANCH_OPTIONS
         } else {
             pembinaList
-                .filter { item ->
+                .filter { item: EskulPembinaItem ->
                     item.isActiveAssigned && (
                         item.pembinaNamaOrEmail.equals(currentUser.fullName, ignoreCase = true) ||
                             item.pembinaNamaOrEmail.equals(currentUser.email, ignoreCase = true) ||
                             item.pembinaNamaOrEmail.equals(currentUser.username, ignoreCase = true)
                         )
                 }
-                .map { it.cabangEskul }
+                .map { item: EskulPembinaItem -> item.cabangEskul }
                 .distinct()
         }
     }
@@ -626,8 +626,10 @@ fun EskulSection(
             }
         }
 
-        val activePembinaList = remember(pembinaList) {
-            pembinaList.filter { it.isActiveAssigned && it.pembinaNamaOrEmail.isNotBlank() }
+        val activePembinaList: List<EskulPembinaItem> = remember(pembinaList) {
+            pembinaList.filter { item: EskulPembinaItem ->
+                item.isActiveAssigned && item.pembinaNamaOrEmail.isNotBlank()
+            }
         }
 
         Card(
@@ -676,9 +678,9 @@ fun EskulSection(
                             }
                         }
 
-                        activePembinaList.forEach { item ->
-                            val enrolledCount = pesertaList.count {
-                                it.cabangEskul.equals(item.cabangEskul, ignoreCase = true)
+                        activePembinaList.forEach { item: EskulPembinaItem ->
+                            val enrolledCount = pesertaList.count { peserta: EskulPesertaItem ->
+                                peserta.cabangEskul.equals(item.cabangEskul, ignoreCase = true)
                             }
                             Card(
                                 colors = CardDefaults.cardColors(
@@ -776,7 +778,7 @@ fun EskulSection(
                             Text("Aksi", fontWeight = FontWeight.Bold, modifier = Modifier.width(96.dp))
                         }
 
-                        pesertaList.forEach { peserta ->
+                        pesertaList.forEach { peserta: EskulPesertaItem ->
                             val canEditOrDeleteThisPeserta = isAdminOrKepsek || (
                                 isAppointedPembina &&
                                     peserta.cabangEskul in appointedBranchesForCurrentUser
@@ -851,7 +853,7 @@ fun EskulSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
-                    dokumentasiList.forEach { dok ->
+                    dokumentasiList.forEach { dok: EskulDokumentasiItem ->
                         val bmp = remember(dok.fotoBase64) { decodeBase64ToBitmap(dok.fotoBase64) }
                         Card(
                             colors = CardDefaults.cardColors(
