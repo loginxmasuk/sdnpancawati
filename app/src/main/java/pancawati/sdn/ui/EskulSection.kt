@@ -193,7 +193,6 @@ fun EskulSection(
     val canManagePeserta = isAdminOrKepsek || isAppointedPembina || isSiswa
     val canCreateDokumentasi = isAdminOrKepsek || isAppointedPembina
 
-    // --- State 1: Penunjukan Pembina Ekstrakurikuler ---
     var editingPembinaId by remember { mutableStateOf<String?>(null) }
     var pembinaInput by remember { mutableStateOf("") }
     var kategoriPembina by remember { mutableStateOf("Guru") }
@@ -202,7 +201,6 @@ fun EskulSection(
     var waktuWib by remember { mutableStateOf("14:00 WIB") }
     var lokasiPembina by remember { mutableStateOf("") }
 
-    // --- State 2: Kelola Peserta Eskul ---
     var editingPesertaId by remember { mutableStateOf<String?>(null) }
     var namaPeserta by remember { mutableStateOf(if (isSiswa) currentUser.fullName else "") }
     var kelasPeserta by remember {
@@ -233,7 +231,6 @@ fun EskulSection(
         }
     }
 
-    // --- State 3: Catatan Kegiatan Eskul, Kemajuan Siswa & Dokumentasi ---
     var cabangDok by remember {
         mutableStateOf(
             if (!isAdminOrKepsek && appointedBranchesForCurrentUser.isNotEmpty()) {
@@ -300,9 +297,6 @@ fun EskulSection(
             fontWeight = FontWeight.Bold
         )
 
-        // =====================================================================
-        // 1. PENUNJUKAN PEMBINA EKSTRAKURIKULER (Admin Utama & Kepala Sekolah)
-        // =====================================================================
         if (isAdminOrKepsek) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -411,9 +405,6 @@ fun EskulSection(
             }
         }
 
-        // =====================================================================
-        // 2. KELOLA PESERTA ESKUL (Tambah/Edit Siswa)
-        // =====================================================================
         if (canManagePeserta) {
             val branchChoicesForPeserta = if (isAdminOrKepsek || isSiswa) {
                 ESKUL_BRANCH_OPTIONS
@@ -504,9 +495,6 @@ fun EskulSection(
             }
         }
 
-        // =====================================================================
-        // 3. CATATAN KEGIATAN ESKUL, KEMAJUAN SISWA & DOKUMENTASI KEGIATAN
-        // =====================================================================
         if (canCreateDokumentasi) {
             val branchChoicesForDok = if (isAdminOrKepsek) {
                 ESKUL_BRANCH_OPTIONS
@@ -585,7 +573,7 @@ fun EskulSection(
 
                     if (previewBitmap != null) {
                         Text(
-                            text = "File terpilih: ${namaFileFoto.ifBlank { "foto_kegiatan.jpg" }}",
+                            text = "File terpilih: ${namaFileFoto.ifBlank { "dokumentasi_eskul.jpg" }}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -638,9 +626,6 @@ fun EskulSection(
             }
         }
 
-        // =====================================================================
-        // 4. TABEL INFORMASI ESKUL AKTIF (Untuk Seluruh Warga Sekolah)
-        // =====================================================================
         val activePembinaList = remember(pembinaList) {
             pembinaList.filter { it.isActiveAssigned && it.pembinaNamaOrEmail.isNotBlank() }
         }
@@ -754,9 +739,6 @@ fun EskulSection(
             }
         }
 
-        // =====================================================================
-        // 5. TABEL PESERTA ESKUL
-        // =====================================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -849,9 +831,6 @@ fun EskulSection(
             }
         }
 
-        // =====================================================================
-        // HASIL DOKUMENTASI & CATATAN KEGIATAN ESKUL (Terbuka untuk Seluruh Warga)
-        // =====================================================================
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
