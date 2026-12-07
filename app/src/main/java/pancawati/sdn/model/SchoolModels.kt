@@ -1,5 +1,52 @@
 package pancawati.sdn.model
 
+val ESKUL_BRANCH_OPTIONS = listOf(
+    "Pramuka (Siaga & Penggalang)",
+    "Usaha Kesehatan Sekolah (UKS) / Dokter Kecil (Dokcil)",
+    "Palang Merah Remaja (PMR) Mula",
+    "Paskibra / Baris-Berbaris (PBB)",
+    "Patroli Keamanan Sekolah (PKS) / Polisi Cilik (Pocil)",
+    "Permainan Bola Besar",
+    "Permainan Bola Kecil & Raket",
+    "Atletik & Akuatik",
+    "Bela Diri",
+    "Olahraga Konsentrasi & Tradisional",
+    "Seni Musik",
+    "Seni Tari",
+    "Seni Rupa & Kriya",
+    "Seni Tradisional & Kearifan Lokal",
+    "Sastra, Teater & Literasi",
+    "Klub Sains & Matematika (Science & Math Club)",
+    "Teknologi Informasi & Digital",
+    "Klub Bahasa (Language Club)",
+    "Kelompok Ilmiah Remaja (KIR) Tingkat Dasar & Pencinta Alam",
+    "Baca Tulis Al-Qur'an (BTQ)",
+    "Tahsin & Tahfidz (hafalan surat pendek/Juz 30)",
+    "Tilawah/MTQ",
+    "Marawis/Hadroh",
+    "Dai Cilik (Pildacil)",
+    "Pesantren Kilat"
+)
+
+val ESKUL_DAYS = listOf(
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jum'at",
+    "Sabtu",
+    "Minggu"
+)
+
+val ESKUL_CLASSES = listOf(
+    "Kelas 1",
+    "Kelas 2",
+    "Kelas 3",
+    "Kelas 4",
+    "Kelas 5",
+    "Kelas 6"
+)
+
 enum class UserRole(val label: String) {
     ADMIN_UTAMA("Admin Utama"),
     KEPALA_SEKOLAH("Kepala Sekolah"),
@@ -55,6 +102,36 @@ data class RegisteredUser(
 ) {
     fun qrPayload(): String = "pancawati.sdn:user:$uid"
 }
+
+data class EskulPembinaItem(
+    val id: String = "",
+    val pembinaNamaOrEmail: String = "",
+    val kategoriPembina: String = "Guru",
+    val cabangEskul: String = ESKUL_BRANCH_OPTIONS.first(),
+    val hari: String = "Senin",
+    val waktuWib: String = "14:00 WIB",
+    val lokasi: String = "",
+    val isActiveAssigned: Boolean = true
+)
+
+data class EskulPesertaItem(
+    val id: String = "",
+    val siswaUid: String = "",
+    val namaSiswa: String = "",
+    val kelas: String = "Kelas 1",
+    val cabangEskul: String = ESKUL_BRANCH_OPTIONS.first()
+)
+
+data class EskulDokumentasiItem(
+    val id: String = "",
+    val cabangEskul: String = ESKUL_BRANCH_OPTIONS.first(),
+    val namaSiswaAtauKelompok: String = "",
+    val fotoBase64: String = "",
+    val namaFileFoto: String = "",
+    val catatanKemajuan: String = "",
+    val authorName: String = "",
+    val createdAt: Long = 0L
+)
 
 data class WargaPiketItem(
     val id: String = "",
