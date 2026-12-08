@@ -63,6 +63,13 @@ import pancawati.sdn.model.UlanganUanItem
 import pancawati.sdn.model.UserRole
 import pancawati.sdn.model.WargaPiketItem
 
+private val AREA_PIKET_OPTIONS = listOf(
+    "Ruang Kelas",
+    "Halaman",
+    "Perpustakaan",
+    "Toilet Kantor Sekolah"
+)
+
 data class PiketSyncTarget(
     val id: String = "",
     val namaPetugas: String = "",
@@ -682,7 +689,7 @@ private fun WargaPiketContent(
     }
     var jabatan by remember { mutableStateOf("") }
     var jamPiket by remember { mutableStateOf("06:30 - 07:15 WIB") }
-    var areaPiket by remember { mutableStateOf("") }
+    var areaPiket by remember { mutableStateOf(AREA_PIKET_OPTIONS.first()) }
     var tugasPiket by remember { mutableStateOf("") }
     var syncStatus by remember { mutableStateOf(AttendanceStatus.HADIR) }
 
@@ -829,10 +836,30 @@ private fun WargaPiketContent(
                     singleLine = true
                 )
 
+                Text("Pilihan Cepat Area Piket", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AREA_PIKET_OPTIONS.take(2).forEach { areaOpt ->
+                        FilterChip(
+                            selected = areaPiket.equals(areaOpt, ignoreCase = true),
+                            onClick = { areaPiket = areaOpt },
+                            label = { Text(areaOpt) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AREA_PIKET_OPTIONS.drop(2).forEach { areaOpt ->
+                        FilterChip(
+                            selected = areaPiket.equals(areaOpt, ignoreCase = true),
+                            onClick = { areaPiket = areaOpt },
+                            label = { Text(areaOpt) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = areaPiket,
                     onValueChange = { areaPiket = it },
-                    label = { Text("Area Piket (contoh: Ruang Kelas 1 / Halaman)") },
+                    label = { Text("Area Piket") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
@@ -868,7 +895,7 @@ private fun WargaPiketContent(
                             namaPetugas = ""
                             jabatan = ""
                             jamPiket = "06:30 - 07:15 WIB"
-                            areaPiket = ""
+                            areaPiket = AREA_PIKET_OPTIONS.first()
                             tugasPiket = ""
                         },
                         modifier = Modifier.weight(1f)
@@ -882,7 +909,7 @@ private fun WargaPiketContent(
                                 namaPetugas = ""
                                 jabatan = ""
                                 jamPiket = "06:30 - 07:15 WIB"
-                                areaPiket = ""
+                                areaPiket = AREA_PIKET_OPTIONS.first()
                                 tugasPiket = ""
                             }
                         ) {
