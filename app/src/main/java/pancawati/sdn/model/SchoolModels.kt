@@ -154,11 +154,18 @@ data class EskulItem(
 
 data class MadingItem(
     val id: String = "",
-    val kategori: String = "Mading Sekolah",
+    val kategori: String = "Mading Kelas",
     val judul: String = "",
     val karyaOleh: String = "",
     val kelas: String = "",
-    val isi: String = ""
+    val isi: String = "",
+    val fotoBase64: String = "",
+    val namaFileFoto: String = "",
+    val authorUid: String = "",
+    val authorRole: String = "",
+    val tanggalLabel: String = "",
+    val waktuLabel: String = "",
+    val createdAt: Long = 0L
 )
 
 data class PengumumanItem(
