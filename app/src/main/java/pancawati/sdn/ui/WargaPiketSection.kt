@@ -94,14 +94,17 @@ fun WargaPiketSection(
     val isWaliKelas = currentUser.role == UserRole.WALI_KELAS
     val canEditForm = canManageAll || isWaliKelas
 
+    val dayOptions: List<String> = remember { ESKUL_DAYS.toList() }
+    val classOptions: List<String> = remember { ESKUL_CLASSES.toList() }
+
     var editingId by remember { mutableStateOf<String?>(null) }
-    var hari by remember { mutableStateOf(ESKUL_DAYS.first()) }
+    var hari by remember { mutableStateOf(dayOptions.first()) }
     var namaPetugas by remember { mutableStateOf("") }
     var kategoriJabatan by remember { mutableStateOf("Siswa") }
     var kelas by remember {
         mutableStateOf(
-            if (isWaliKelas) currentUser.kelas.ifBlank { ESKUL_CLASSES.first() }
-            else ESKUL_CLASSES.first()
+            if (isWaliKelas) currentUser.kelas.ifBlank { classOptions.first() }
+            else classOptions.first()
         )
     }
     var jabatan by remember { mutableStateOf("") }
@@ -180,7 +183,7 @@ fun WargaPiketSection(
 
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ESKUL_DAYS.take(4).forEach { h ->
+                        dayOptions.take(4).forEach { h ->
                             FilterChip(
                                 selected = hari == h,
                                 onClick = { hari = h },
@@ -189,7 +192,7 @@ fun WargaPiketSection(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ESKUL_DAYS.drop(4).forEach { h ->
+                        dayOptions.drop(4).forEach { h ->
                             FilterChip(
                                 selected = hari == h,
                                 onClick = { hari = h },
@@ -219,7 +222,7 @@ fun WargaPiketSection(
                     if (!isWaliKelas) {
                         Text("Pilihan Kelas Cepat", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ESKUL_CLASSES.take(3).forEach { kls ->
+                            classOptions.take(3).forEach { kls ->
                                 FilterChip(
                                     selected = kelas == kls,
                                     onClick = { kelas = kls },
@@ -228,7 +231,7 @@ fun WargaPiketSection(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            ESKUL_CLASSES.drop(3).forEach { kls ->
+                            classOptions.drop(3).forEach { kls ->
                                 FilterChip(
                                     selected = kelas == kls,
                                     onClick = { kelas = kls },
