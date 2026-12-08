@@ -28,8 +28,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import pancawati.sdn.model.AttendanceStatus
-import pancawati.sdn.model.ESKUL_CLASSES
-import pancawati.sdn.model.ESKUL_DAYS
 import pancawati.sdn.model.RegisteredUser
 import pancawati.sdn.model.UserRole
 import pancawati.sdn.model.WargaPiketItem
@@ -41,14 +39,33 @@ import java.util.TimeZone
 
 private val WIB_TIME_ZONE: TimeZone = TimeZone.getTimeZone("Asia/Jakarta")
 
-private val JAM_PIKET_OPTIONS = listOf(
+private val PIKET_DAYS: List<String> = listOf(
+    "Senin",
+    "Selasa",
+    "Rabu",
+    "Kamis",
+    "Jumat",
+    "Sabtu",
+    "Minggu"
+)
+
+private val PIKET_CLASSES: List<String> = listOf(
+    "Kelas 1",
+    "Kelas 2",
+    "Kelas 3",
+    "Kelas 4",
+    "Kelas 5",
+    "Kelas 6"
+)
+
+private val JAM_PIKET_OPTIONS: List<String> = listOf(
     "06:30 - 07:15 WIB",
     "07:15 - 08:00 WIB",
     "09:30 - 10:00 WIB",
     "12:30 - 13:15 WIB"
 )
 
-private val AREA_PIKET_OPTIONS = listOf(
+private val AREA_PIKET_OPTIONS: List<String> = listOf(
     "Ruang Kelas",
     "Halaman",
     "Perpustakaan",
@@ -94,17 +111,14 @@ fun WargaPiketSection(
     val isWaliKelas = currentUser.role == UserRole.WALI_KELAS
     val canEditForm = canManageAll || isWaliKelas
 
-    val dayOptions: List<String> = remember { ESKUL_DAYS.toList() }
-    val classOptions: List<String> = remember { ESKUL_CLASSES.toList() }
-
     var editingId by remember { mutableStateOf<String?>(null) }
-    var hari by remember { mutableStateOf(dayOptions.first()) }
+    var hari by remember { mutableStateOf(PIKET_DAYS.first()) }
     var namaPetugas by remember { mutableStateOf("") }
     var kategoriJabatan by remember { mutableStateOf("Siswa") }
     var kelas by remember {
         mutableStateOf(
-            if (isWaliKelas) currentUser.kelas.ifBlank { classOptions.first() }
-            else classOptions.first()
+            if (isWaliKelas) currentUser.kelas.ifBlank { PIKET_CLASSES.first() }
+            else PIKET_CLASSES.first()
         )
     }
     var jabatan by remember { mutableStateOf("") }
@@ -183,7 +197,7 @@ fun WargaPiketSection(
 
                     Text("Hari", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        dayOptions.take(4).forEach { h ->
+                        PIKET_DAYS.take(4).forEach { h ->
                             FilterChip(
                                 selected = hari == h,
                                 onClick = { hari = h },
@@ -192,7 +206,7 @@ fun WargaPiketSection(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        dayOptions.drop(4).forEach { h ->
+                        PIKET_DAYS.drop(4).forEach { h ->
                             FilterChip(
                                 selected = hari == h,
                                 onClick = { hari = h },
@@ -222,7 +236,7 @@ fun WargaPiketSection(
                     if (!isWaliKelas) {
                         Text("Pilihan Kelas Cepat", style = MaterialTheme.typography.labelMedium)
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            classOptions.take(3).forEach { kls ->
+                            PIKET_CLASSES.take(3).forEach { kls ->
                                 FilterChip(
                                     selected = kelas == kls,
                                     onClick = { kelas = kls },
@@ -231,7 +245,7 @@ fun WargaPiketSection(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            classOptions.drop(3).forEach { kls ->
+                            PIKET_CLASSES.drop(3).forEach { kls ->
                                 FilterChip(
                                     selected = kelas == kls,
                                     onClick = { kelas = kls },
