@@ -684,6 +684,47 @@ private fun WargaPiketContent(
     var tugasPiket by remember { mutableStateOf("") }
     var syncStatus by remember { mutableStateOf(AttendanceStatus.HADIR) }
 
+    var filterHari by remember { mutableStateOf("Semua") }
+    var searchQuery by remember { mutableStateOf("") }
+
+    val filteredPiketList = remember(wargaPiketList, filterHari, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        wargaPiketList.filter { item ->
+            val matchHari = filterHari == "Semua" || item.hari.equals(filterHari, ignoreCase = true)
+            val matchQuery = q.isBlank() ||
+                item.namaPetugas.lowercase().contains(q) ||
+                item.kelas.lowercase().contains(q) ||
+                item.jabatan.lowercase().contains(q) ||
+                item.tugasPiket.lowercase().contains(q)
+            matchHari && matchQuery
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "Hak Akses: ${currentUser.role.label}",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = when {
+                    canManageAll -> "Anda dapat mengelola seluruh jadwal Warga & Piket serta menyinkronkannya ke absensi."
+                    isWaliKelas -> "Anda dapat mengelola jadwal piket untuk kelas ${currentUser.kelas.ifBlank { "anda" }}."
+                    else -> "Tampilan jadwal Warga & Piket (baca-saja)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
     if (canEditForm) {
         Card(
             modifier = Modifier.fillMaxWidth(),
@@ -737,6 +778,28 @@ private fun WargaPiketContent(
                     }
                 }
 
+                if (!isWaliKelas) {
+                    Text("Pilihan Kelas Cepat", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ESKUL_CLASSES.take(3).forEach { kls ->
+                            FilterChip(
+                                selected = kelas == kls,
+                                onClick = { kelas = kls },
+                                label = { Text(kls) }
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        ESKUL_CLASSES.drop(3).forEach { kls ->
+                            FilterChip(
+                                selected = kelas == kls,
+                                onClick = { kelas = kls },
+                                label = { Text(kls) }
+                            )
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = if (isWaliKelas) currentUser.kelas.ifBlank { kelas } else kelas,
                     onValueChange = { if (!isWaliKelas) kelas = it },
@@ -777,8 +840,7 @@ private fun WargaPiketContent(
                                 kategoriJabatan,
                                 finalKelas,
                                 jabatan,
-                                tugasPiket,
-                                currentUser.uid
+                                tugasPiket
                             )
                             editingId = null
                             namaPetugas = ""
@@ -806,7 +868,7 @@ private fun WargaPiketContent(
         }
     }
 
-    if (canEditForm && wargaPiketList.isNotEmpty()) {
+    if (canEditForm && filteredPiketList.isNotEmpty()) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -831,7 +893,7 @@ private fun WargaPiketContent(
                 }
                 Button(
                     onClick = {
-                        val targets = wargaPiketList.map { item ->
+                        val targets = filteredPiketList.map { item ->
                             PiketSyncTarget(
                                 id = item.id,
                                 namaPetugas = item.namaPetugas,
@@ -843,7 +905,7 @@ private fun WargaPiketContent(
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Sinkronkan ke Absensi (${syncStatus.label})")
+                    Text("Sinkronkan (${filteredPiketList.size} data) ke Absensi (${syncStatus.label})")
                 }
             }
         }
@@ -858,18 +920,57 @@ private fun WargaPiketContent(
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
-                text = "Daftar Warga & Piket (${wargaPiketList.size})",
+                text = "Daftar Warga & Piket (${filteredPiketList.size}/${wargaPiketList.size})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            if (wargaPiketList.isEmpty()) {
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                label = { Text("Cari nama, kelas, atau tugas piket") },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Semua", "Senin", "Selasa", "Rabu").forEach { fh ->
+                    FilterChip(
+                        selected = filterHari == fh,
+                        onClick = { filterHari = fh },
+                        label = { Text(fh) }
+                    )
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Kamis", "Jumat", "Sabtu", "Minggu").forEach { fh ->
+                    FilterChip(
+                        selected = filterHari == fh,
+                        onClick = { filterHari = fh },
+                        label = { Text(fh) }
+                    )
+                }
+            }
+
+            if (filterHari != "Semua" || searchQuery.isNotBlank()) {
+                OutlinedButton(
+                    onClick = {
+                        filterHari = "Semua"
+                        searchQuery = ""
+                    }
+                ) {
+                    Text("Reset Filter")
+                }
+            }
+
+            if (filteredPiketList.isEmpty()) {
                 Text(
-                    text = "Belum ada data warga & piket.",
+                    text = "Tidak ada data warga & piket yang sesuai.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
-                wargaPiketList.forEach { item ->
+                filteredPiketList.forEach { item ->
                     val canManageItem = canManageAll || (
                         isWaliKelas && item.kelas.equals(currentUser.kelas, ignoreCase = true)
                         )
