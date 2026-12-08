@@ -319,6 +319,8 @@ fun MainAppScreen(
     onSaveEskulPeserta: (String?, String, String, String) -> Unit,
     onDeleteEskulPeserta: (EskulPesertaItem) -> Unit,
     onSaveEskulDokumentasi: (String, String, String, String, String) -> Unit,
+    onSaveMading: (String?, String, String, String, String, String, String, String) -> Unit,
+    onDeleteMading: (MadingItem) -> Unit,
     onCreateEskul: (String, String, String, String) -> Unit,
     onCreateMading: (String, String, String, String, String) -> Unit,
     onCreatePengumuman: (String, String) -> Unit,
@@ -337,7 +339,7 @@ fun MainAppScreen(
     onAddFriendByQrPayload: (String) -> Unit,
     onLogout: () -> Unit
 ) {
-    var selectedModule by remember { mutableStateOf(AppModule.ESKUL) }
+    var selectedModule by remember { mutableStateOf(AppModule.MADING) }
 
     Column(
         modifier = Modifier
@@ -414,6 +416,15 @@ fun MainAppScreen(
         }
 
         when (selectedModule) {
+            AppModule.MADING -> {
+                MadingSection(
+                    currentUser = currentUser,
+                    madingList = madingList,
+                    onSaveMading = onSaveMading,
+                    onDeleteMading = onDeleteMading
+                )
+            }
+
             AppModule.ESKUL -> {
                 EskulSection(
                     currentUser = currentUser,
