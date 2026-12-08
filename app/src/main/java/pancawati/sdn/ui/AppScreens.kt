@@ -323,7 +323,7 @@ fun MainAppScreen(
     onRegisterUser: (String, String, String, String, UserRole, String) -> Unit,
     onToggleActive: (RegisteredUser) -> Unit,
     onUpdateSelfProfile: (String, String) -> Unit,
-    onSaveWargaPiket: (String?, String, String, String, String, String, String) -> Unit,
+    onSaveWargaPiket: (String?, String, String, String, String, String, String, String, String) -> Unit,
     onDeleteWargaPiket: (WargaPiketItem) -> Unit,
     onSyncAbsensiAndPiket: (List<PiketSyncTarget>, AttendanceStatus) -> Unit,
     onSaveEskulPembina: (String?, String, String, String, String, String, String) -> Unit,
@@ -662,7 +662,7 @@ private fun BerandaContent(
 private fun WargaPiketContent(
     currentUser: RegisteredUser,
     wargaPiketList: List<WargaPiketItem>,
-    onSaveWargaPiket: (String?, String, String, String, String, String, String) -> Unit,
+    onSaveWargaPiket: (String?, String, String, String, String, String, String, String, String) -> Unit,
     onDeleteWargaPiket: (WargaPiketItem) -> Unit,
     onSyncAbsensiAndPiket: (List<PiketSyncTarget>, AttendanceStatus) -> Unit
 ) {
@@ -681,6 +681,8 @@ private fun WargaPiketContent(
         )
     }
     var jabatan by remember { mutableStateOf("") }
+    var jamPiket by remember { mutableStateOf("06:30 - 07:15 WIB") }
+    var areaPiket by remember { mutableStateOf("") }
     var tugasPiket by remember { mutableStateOf("") }
     var syncStatus by remember { mutableStateOf(AttendanceStatus.HADIR) }
 
@@ -695,6 +697,8 @@ private fun WargaPiketContent(
                 item.namaPetugas.lowercase().contains(q) ||
                 item.kelas.lowercase().contains(q) ||
                 item.jabatan.lowercase().contains(q) ||
+                item.jamPiket.lowercase().contains(q) ||
+                item.areaPiket.lowercase().contains(q) ||
                 item.tugasPiket.lowercase().contains(q)
             matchHari && matchQuery
         }
@@ -818,6 +822,22 @@ private fun WargaPiketContent(
                 )
 
                 OutlinedTextField(
+                    value = jamPiket,
+                    onValueChange = { jamPiket = it },
+                    label = { Text("Jam Piket (contoh: 06:30 - 07:15 WIB)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+
+                OutlinedTextField(
+                    value = areaPiket,
+                    onValueChange = { areaPiket = it },
+                    label = { Text("Area Piket (contoh: Ruang Kelas 1 / Halaman)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+
+                OutlinedTextField(
                     value = tugasPiket,
                     onValueChange = { tugasPiket = it },
                     label = { Text("Tugas Piket") },
@@ -840,11 +860,15 @@ private fun WargaPiketContent(
                                 kategoriJabatan,
                                 finalKelas,
                                 jabatan,
+                                jamPiket,
+                                areaPiket,
                                 tugasPiket
                             )
                             editingId = null
                             namaPetugas = ""
                             jabatan = ""
+                            jamPiket = "06:30 - 07:15 WIB"
+                            areaPiket = ""
                             tugasPiket = ""
                         },
                         modifier = Modifier.weight(1f)
@@ -857,6 +881,8 @@ private fun WargaPiketContent(
                                 editingId = null
                                 namaPetugas = ""
                                 jabatan = ""
+                                jamPiket = "06:30 - 07:15 WIB"
+                                areaPiket = ""
                                 tugasPiket = ""
                             }
                         ) {
@@ -928,7 +954,7 @@ private fun WargaPiketContent(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                label = { Text("Cari nama, kelas, atau tugas piket") },
+                label = { Text("Cari nama, jam, area, atau tugas piket") },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true
             )
@@ -997,6 +1023,18 @@ private fun WargaPiketContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                if (item.jamPiket.isNotBlank()) {
+                                    Text(
+                                        text = "Jam Piket: ${item.jamPiket}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                if (item.areaPiket.isNotBlank()) {
+                                    Text(
+                                        text = "Area Piket: ${item.areaPiket}",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
                                 if (item.tugasPiket.isNotBlank()) {
                                     Text(
                                         text = "Tugas: ${item.tugasPiket}",
@@ -1014,6 +1052,8 @@ private fun WargaPiketContent(
                                             kategoriJabatan = item.kategoriJabatan
                                             kelas = item.kelas
                                             jabatan = item.jabatan
+                                            jamPiket = item.jamPiket
+                                            areaPiket = item.areaPiket
                                             tugasPiket = item.tugasPiket
                                         }
                                     ) {
