@@ -164,6 +164,9 @@ private fun PancawatiRoot(
 ) {
     val scope = rememberCoroutineScope()
 
+    val context = LocalContext.current
+
+
     var firebaseUser by remember { mutableStateOf(auth.currentUser) }
     var currentUserProfile by remember { mutableStateOf<RegisteredUser?>(null) }
     var isAuthChecking by remember { mutableStateOf(true) }
