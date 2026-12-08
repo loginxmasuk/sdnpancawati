@@ -11,13 +11,11 @@ class PancawatiApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Firebase.initialize(context = this)
-
         val providerFactory = if (BuildConfig.DEBUG) {
             DebugAppCheckProviderFactory.getInstance()
         } else {
             PlayIntegrityAppCheckProviderFactory.getInstance()
         }
-
         Firebase.appCheck.installAppCheckProviderFactory(providerFactory)
     }
 }
