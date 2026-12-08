@@ -103,18 +103,35 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /mading/{docId} {
+      allow read: if isActiveUser() || isAdmin();
+      allow create: if isActiveUser() || isAdmin();
+      allow update: if isFullControl() ||
+        (isWaliKelas() && (
+          resource.data.authorUid == request.auth.uid ||
+          resource.data.kelas == userKelas()
+        )) ||
+        (isSignedIn() && resource.data.authorUid == request.auth.uid);
+      allow delete: if isFullControl() ||
+        (isWaliKelas() && (
+          resource.data.authorUid == request.auth.uid ||
+          resource.data.kelas == userKelas()
+        )) ||
+        (isSignedIn() && resource.data.authorUid == request.auth.uid);
+    }
+
     match /eskul_pembina/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser() || isAdmin();
       allow create, update, delete: if isFullControl();
     }
 
     match /eskul_peserta/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser() || isAdmin();
       allow create, update, delete: if isActiveUser() || isAdmin();
     }
 
     match /eskul_dokumentasi/{docId} {
-      allow read: if isSignedIn();
+      allow read: if isActiveUser() || isAdmin();
       allow create: if isStaffOrTeacher() || isAdmin();
       allow update, delete: if isFullControl() ||
         (isSignedIn() && resource.data.authorUid == request.auth.uid);
@@ -153,13 +170,6 @@ service cloud.firestore {
     match /perpustakaan/{docId} {
       allow read: if isActiveUser();
       allow create, update, delete: if isStaffOrTeacher();
-    }
-
-    match /mading/{docId} {
-      allow read: if isActiveUser();
-      allow create: if isActiveUser() || isAdmin();
-      allow update, delete: if isStaffOrTeacher() ||
-        (isSignedIn() && resource.data.authorUid == request.auth.uid);
     }
 
     match /pengumuman/{docId} {
