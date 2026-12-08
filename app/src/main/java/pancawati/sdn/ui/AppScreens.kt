@@ -63,6 +63,13 @@ import pancawati.sdn.model.UlanganUanItem
 import pancawati.sdn.model.UserRole
 import pancawati.sdn.model.WargaPiketItem
 
+private val JAM_PIKET_OPTIONS = listOf(
+    "06:30 - 07:15 WIB",
+    "07:15 - 08:00 WIB",
+    "09:30 - 10:00 WIB",
+    "12:30 - 13:15 WIB"
+)
+
 private val AREA_PIKET_OPTIONS = listOf(
     "Ruang Kelas",
     "Halaman",
@@ -688,7 +695,7 @@ private fun WargaPiketContent(
         )
     }
     var jabatan by remember { mutableStateOf("") }
-    var jamPiket by remember { mutableStateOf("06:30 - 07:15 WIB") }
+    var jamPiket by remember { mutableStateOf(JAM_PIKET_OPTIONS.first()) }
     var areaPiket by remember { mutableStateOf(AREA_PIKET_OPTIONS.first()) }
     var tugasPiket by remember { mutableStateOf("") }
     var syncStatus by remember { mutableStateOf(AttendanceStatus.HADIR) }
@@ -828,6 +835,26 @@ private fun WargaPiketContent(
                     singleLine = true
                 )
 
+                Text("Pilihan Cepat Jam Piket", style = MaterialTheme.typography.labelMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JAM_PIKET_OPTIONS.take(2).forEach { jamOpt ->
+                        FilterChip(
+                            selected = jamPiket.equals(jamOpt, ignoreCase = true),
+                            onClick = { jamPiket = jamOpt },
+                            label = { Text(jamOpt) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    JAM_PIKET_OPTIONS.drop(2).forEach { jamOpt ->
+                        FilterChip(
+                            selected = jamPiket.equals(jamOpt, ignoreCase = true),
+                            onClick = { jamPiket = jamOpt },
+                            label = { Text(jamOpt) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = jamPiket,
                     onValueChange = { jamPiket = it },
@@ -894,7 +921,7 @@ private fun WargaPiketContent(
                             editingId = null
                             namaPetugas = ""
                             jabatan = ""
-                            jamPiket = "06:30 - 07:15 WIB"
+                            jamPiket = JAM_PIKET_OPTIONS.first()
                             areaPiket = AREA_PIKET_OPTIONS.first()
                             tugasPiket = ""
                         },
@@ -908,7 +935,7 @@ private fun WargaPiketContent(
                                 editingId = null
                                 namaPetugas = ""
                                 jabatan = ""
-                                jamPiket = "06:30 - 07:15 WIB"
+                                jamPiket = JAM_PIKET_OPTIONS.first()
                                 areaPiket = AREA_PIKET_OPTIONS.first()
                                 tugasPiket = ""
                             }
