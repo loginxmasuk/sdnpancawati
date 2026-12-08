@@ -102,6 +102,14 @@ fun formatJamMasukWib(nowMillis: Long = System.currentTimeMillis()): String {
     return sdf.format(Date(nowMillis))
 }
 
+fun formatWaktuMadingWib(nowMillis: Long = System.currentTimeMillis()): String {
+    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
+    val sdf = SimpleDateFormat("HH:mm:ss 'WIB'", Locale.US).apply {
+        timeZone = wibZone
+    }
+    return sdf.format(Date(nowMillis))
+}
+
 fun printAbsensiRekapHtml(
     context: Context,
     actor: RegisteredUser,
@@ -316,6 +324,32 @@ class MainActivity : ComponentActivity() {
                     if (user == null || !user.isActive) {
                         clearSessionLists()
                         return
+                    }
+
+                    val madingSnap = db.collection("mading")
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(100)
+                        .get()
+                        .await()
+                    madingList = madingSnap.documents.map { doc ->
+                        val created = doc.getLong("createdAt") ?: 0L
+                        val fallbackDate = if (created > 0L) formatTanggalWib(created) else formatTanggalWib()
+                        val fallbackTime = if (created > 0L) formatWaktuMadingWib(created) else formatWaktuMadingWib()
+                        MadingItem(
+                            id = doc.id,
+                            kategori = doc.getString("kategori").orEmpty().ifBlank { "Mading Kelas" },
+                            judul = doc.getString("judul").orEmpty(),
+                            karyaOleh = doc.getString("karyaOleh").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            isi = doc.getString("isi").orEmpty(),
+                            fotoBase64 = doc.getString("fotoBase64").orEmpty(),
+                            namaFileFoto = doc.getString("namaFileFoto").orEmpty(),
+                            authorUid = doc.getString("authorUid").orEmpty(),
+                            authorRole = doc.getString("authorRole").orEmpty(),
+                            tanggalLabel = doc.getString("tanggalLabel").orEmpty().ifBlank { fallbackDate },
+                            waktuLabel = doc.getString("waktuLabel").orEmpty().ifBlank { fallbackTime },
+                            createdAt = created
+                        )
                     }
 
                     val pembinaSnap = db.collection("eskul_pembina").limit(100).get().await()
@@ -829,233 +863,89 @@ class MainActivity : ComponentActivity() {
                                 onSaveWargaPiket = { _: String?, _: String, _: String, _: String, _: String, _: String, _: String -> },
                                 onDeleteWargaPiket = { _: WargaPiketItem -> },
                                 onSyncAbsensiAndPiket = { _: List<PiketSyncTarget>, _: AttendanceStatus -> },
-                                onSaveEskulPembina = { existingId: String?, pembinaVal: String, kategoriVal: String, cabangVal: String, hariVal: String, waktuVal: String, lokasiVal: String ->
+                                onSaveEskulPembina = { _: String?, _: String, _: String, _: String, _: String, _: String, _: String -> },
+                                onDeleteEskulPembina = { _: EskulPembinaItem -> },
+                                onSaveEskulPeserta = { _: String?, _: String, _: String, _: String -> },
+                                onDeleteEskulPeserta = { _: EskulPesertaItem -> },
+                                onSaveEskulDokumentasi = { _: String, _: String, _: String, _: String, _: String -> },
+                                onSaveMading = { existingId: String?, kategoriVal: String, judulVal: String, namaVal: String, kelasVal: String, isiVal: String, fotoBase64Val: String, namaFileFotoVal: String ->
                                     lifecycleScope.launch {
                                         try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            if (!isAdminOrKepsek) {
-                                                statusMessage = "Hanya Admin Utama dan Kepala Sekolah yang dapat menetapkan pembina eskul."
+                                            if (judulVal.isBlank()) {
+                                                statusMessage = "Judul kegiatan wajib diisi."
                                                 return@launch
                                             }
-                                            if (pembinaVal.isBlank() || cabangVal.isBlank() || hariVal.isBlank()) {
-                                                statusMessage = "Nama/email pembina, cabang eskul, dan hari wajib diisi."
+                                            val isMadingSekolah = kategoriVal.equals("Mading Sekolah", ignoreCase = true)
+                                            if (isMadingSekolah && activeUser.role == UserRole.SISWA) {
+                                                statusMessage = "Siswa hanya dapat melihat Mading Sekolah."
                                                 return@launch
                                             }
-                                            val cleanWaktu = waktuVal.trim().ifBlank { "14:00 WIB" }
-                                            val payload = mapOf(
-                                                "pembinaNamaOrEmail" to pembinaVal.trim(),
-                                                "kategoriPembina" to kategoriVal.trim().ifBlank { "Guru" },
-                                                "cabangEskul" to cabangVal.trim(),
-                                                "hari" to hariVal.trim(),
-                                                "waktuWib" to cleanWaktu,
-                                                "lokasi" to lokasiVal.trim(),
-                                                "isActiveAssigned" to true,
-                                                "updatedAt" to System.currentTimeMillis()
-                                            )
-                                            if (existingId.isNullOrBlank()) {
-                                                db.collection("eskul_pembina").add(payload).await()
-                                            } else {
-                                                db.collection("eskul_pembina").document(existingId).set(payload).await()
+
+                                            val now = System.currentTimeMillis()
+                                            val tanggalNow = formatTanggalWib(now)
+                                            val waktuNow = formatWaktuMadingWib(now)
+
+                                            val finalNama = when {
+                                                isMadingSekolah && activeUser.role != UserRole.ADMIN_UTAMA -> activeUser.fullName
+                                                !isMadingSekolah && activeUser.role == UserRole.SISWA -> activeUser.fullName
+                                                else -> namaVal.trim().ifBlank { activeUser.fullName }
                                             }
-                                            if (appsScriptUrl.isNotBlank()) {
-                                                runCatching {
-                                                    postRekapRow(
-                                                        scriptUrl = appsScriptUrl,
-                                                        modul = "Eskul_Pembina",
-                                                        actor = activeUser,
-                                                        kelas = "",
-                                                        judulOrNama = "${cabangVal.trim()} - ${pembinaVal.trim()}",
-                                                        detailOrStatus = "${hariVal.trim()}, $cleanWaktu • ${lokasiVal.trim()}"
-                                                    )
+                                            val finalKelas = when {
+                                                isMadingSekolah -> ""
+                                                activeUser.role == UserRole.SISWA || activeUser.role == UserRole.WALI_KELAS -> {
+                                                    activeUser.kelas.ifBlank { kelasVal.trim() }
                                                 }
-                                            }
-                                            statusMessage = "Pembina eskul ${pembinaVal.trim()} ditetapkan untuk ${cabangVal.trim()}."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menetapkan pembina eskul."
-                                        }
-                                    }
-                                },
-                                onDeleteEskulPembina = { item: EskulPembinaItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            if (!isAdminOrKepsek) {
-                                                statusMessage = "Hanya Admin Utama dan Kepala Sekolah yang dapat menghapus data eskul."
-                                                return@launch
-                                            }
-                                            db.collection("eskul_pembina").document(item.id).delete().await()
-                                            statusMessage = "Data cabang eskul ${item.cabangEskul} dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data eskul."
-                                        }
-                                    }
-                                },
-                                onSaveEskulPeserta = { existingId: String?, namaSiswaVal: String, kelasVal: String, cabangVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            val isSiswa = activeUser.role == UserRole.SISWA
-                                            val appointedBranches = eskulPembinaList
-                                                .filter { item: EskulPembinaItem ->
-                                                    item.isActiveAssigned && (
-                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
-                                                        )
-                                                }
-                                                .map { item: EskulPembinaItem -> item.cabangEskul }
-
-                                            val canManage = isAdminOrKepsek || appointedBranches.isNotEmpty() || isSiswa
-                                            if (!canManage) {
-                                                statusMessage = "Anda tidak memiliki izin mengelola peserta eskul."
-                                                return@launch
-                                            }
-                                            if (!isAdminOrKepsek && !isSiswa && cabangVal !in appointedBranches) {
-                                                statusMessage = "Pembina hanya dapat mengelola peserta pada cabang eskul yang dibinanya."
-                                                return@launch
-                                            }
-
-                                            val finalNama = if (isSiswa) activeUser.fullName else namaSiswaVal.trim()
-                                            val finalKelas = if (isSiswa) {
-                                                activeUser.kelas.ifBlank { ESKUL_CLASSES.first() }
-                                            } else {
-                                                kelasVal.trim()
-                                            }
-
-                                            if (finalNama.isBlank() || finalKelas.isBlank() || cabangVal.isBlank()) {
-                                                statusMessage = "Nama siswa, kelas, dan cabang eskul wajib diisi."
-                                                return@launch
+                                                else -> kelasVal.trim()
                                             }
 
                                             val payload = mapOf(
-                                                "siswaUid" to if (isSiswa) activeUser.uid else "",
-                                                "namaSiswa" to finalNama,
+                                                "kategori" to if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas",
+                                                "judul" to judulVal.trim(),
+                                                "karyaOleh" to finalNama,
                                                 "kelas" to finalKelas,
-                                                "cabangEskul" to cabangVal.trim(),
-                                                "updatedAt" to System.currentTimeMillis()
+                                                "isi" to isiVal.trim(),
+                                                "fotoBase64" to fotoBase64Val,
+                                                "namaFileFoto" to namaFileFotoVal.trim(),
+                                                "authorUid" to activeUser.uid,
+                                                "authorRole" to activeUser.role.name,
+                                                "tanggalLabel" to tanggalNow,
+                                                "waktuLabel" to waktuNow,
+                                                "createdAt" to now
                                             )
+
                                             if (existingId.isNullOrBlank()) {
-                                                db.collection("eskul_peserta").add(payload).await()
+                                                db.collection("mading").add(payload).await()
                                             } else {
-                                                db.collection("eskul_peserta").document(existingId).set(payload).await()
+                                                db.collection("mading").document(existingId).set(payload).await()
                                             }
+
                                             if (appsScriptUrl.isNotBlank()) {
                                                 runCatching {
                                                     postRekapRow(
                                                         scriptUrl = appsScriptUrl,
-                                                        modul = "Eskul_Peserta",
+                                                        modul = if (isMadingSekolah) "Mading_Sekolah" else "Mading_Kelas",
                                                         actor = activeUser,
                                                         kelas = finalKelas,
-                                                        judulOrNama = finalNama,
-                                                        detailOrStatus = cabangVal.trim()
+                                                        judulOrNama = judulVal.trim(),
+                                                        detailOrStatus = "$finalNama • $tanggalNow $waktuNow"
                                                     )
                                                 }
                                             }
-                                            statusMessage = "Peserta eskul $finalNama tersimpan."
+                                            statusMessage = "Postingan ${if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas"} tersimpan."
                                             loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan peserta eskul."
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan postingan Mading."
                                         }
                                     }
                                 },
-                                onDeleteEskulPeserta = { peserta: EskulPesertaItem ->
+                                onDeleteMading = { item: MadingItem ->
                                     lifecycleScope.launch {
                                         try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            val appointedBranches = eskulPembinaList
-                                                .filter { item: EskulPembinaItem ->
-                                                    item.isActiveAssigned && (
-                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
-                                                        )
-                                                }
-                                                .map { item: EskulPembinaItem -> item.cabangEskul }
-
-                                            if (!isAdminOrKepsek && peserta.cabangEskul !in appointedBranches) {
-                                                statusMessage = "Anda hanya dapat menghapus peserta di cabang eskul yang Anda bina."
-                                                return@launch
-                                            }
-                                            db.collection("eskul_peserta").document(peserta.id).delete().await()
-                                            statusMessage = "Peserta ${peserta.namaSiswa} dihapus."
+                                            db.collection("mading").document(item.id).delete().await()
+                                            statusMessage = "Postingan \"${item.judul}\" dihapus."
                                             loadAllSessionData(activeUser)
                                         } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus peserta eskul."
-                                        }
-                                    }
-                                },
-                                onSaveEskulDokumentasi = { cabangVal: String, namaKelompokVal: String, fotoBase64Val: String, namaFileVal: String, catatanVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            val appointedBranches = eskulPembinaList
-                                                .filter { item: EskulPembinaItem ->
-                                                    item.isActiveAssigned && (
-                                                        item.pembinaNamaOrEmail.equals(activeUser.fullName, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.email, ignoreCase = true) ||
-                                                            item.pembinaNamaOrEmail.equals(activeUser.username, ignoreCase = true)
-                                                        )
-                                                }
-                                                .map { item: EskulPembinaItem -> item.cabangEskul }
-
-                                            if (!isAdminOrKepsek && appointedBranches.isEmpty()) {
-                                                statusMessage = "Hanya Admin Utama, Kepala Sekolah, dan Pembina Eskul yang ditunjuk yang dapat mencatat kegiatan."
-                                                return@launch
-                                            }
-                                            if (!isAdminOrKepsek && cabangVal !in appointedBranches) {
-                                                statusMessage = "Anda hanya dapat mencatat kegiatan untuk cabang eskul yang Anda bina."
-                                                return@launch
-                                            }
-                                            if (catatanVal.isBlank()) {
-                                                statusMessage = "Catatan kemajuan & kegiatan siswa wajib diisi."
-                                                return@launch
-                                            }
-
-                                            db.collection("eskul_dokumentasi").add(
-                                                mapOf(
-                                                    "cabangEskul" to cabangVal.trim(),
-                                                    "namaSiswaAtauKelompok" to namaKelompokVal.trim(),
-                                                    "fotoBase64" to fotoBase64Val,
-                                                    "namaFileFoto" to namaFileVal.trim(),
-                                                    "catatanKemajuan" to catatanVal.trim(),
-                                                    "authorUid" to activeUser.uid,
-                                                    "authorName" to activeUser.fullName,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            if (appsScriptUrl.isNotBlank()) {
-                                                runCatching {
-                                                    postRekapRow(
-                                                        scriptUrl = appsScriptUrl,
-                                                        modul = "Eskul_Dokumentasi",
-                                                        actor = activeUser,
-                                                        kelas = "",
-                                                        judulOrNama = "${cabangVal.trim()} - ${namaKelompokVal.trim()}",
-                                                        detailOrStatus = catatanVal.trim()
-                                                    )
-                                                }
-                                            }
-                                            statusMessage = "Catatan & dokumentasi kegiatan eskul tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan dokumentasi eskul."
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus postingan Mading."
                                         }
                                     }
                                 },
