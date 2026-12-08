@@ -22,12 +22,14 @@ import androidx.compose.ui.Modifier
 import com.google.android.gms.auth.api.signin.GoogleSignIn
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
@@ -333,6 +335,11 @@ private fun PancawatiRoot(
         if (auth.currentUser == null) {
             isAuthChecking = false
         }
+        try {
+            awaitCancellation()
+        } finally {
+            auth.removeAuthStateListener(listener)
+        }
     }
 
     LaunchedEffect(firebaseUser?.uid) {
@@ -376,7 +383,11 @@ private fun PancawatiRoot(
                 isAuthChecking = false
             }
         }
-        kotlinx.coroutines.awaitCancellation()
+        try {
+            awaitCancellation()
+        } finally {
+            reg.remove()
+        }
     }
 
     LaunchedEffect(currentUserProfile?.uid, currentUserProfile?.role) {
@@ -772,7 +783,7 @@ private fun PancawatiRoot(
             }
 
         try {
-            kotlinx.coroutines.awaitCancellation()
+            awaitCancellation()
         } finally {
             usersReg.remove()
             piketReg.remove()
@@ -1028,11 +1039,11 @@ private fun PancawatiRoot(
             scope.launch {
                 try {
                     val secondaryApp = try {
-                        com.google.firebase.FirebaseApp.getInstance("AdminCreateUserApp")
+                        FirebaseApp.getInstance("AdminCreateUserApp")
                     } catch (_: Exception) {
-                        com.google.firebase.FirebaseApp.initializeApp(
+                        FirebaseApp.initializeApp(
                             this@MainActivity,
-                            com.google.firebase.FirebaseApp.getInstance().options,
+                            FirebaseApp.getInstance().options,
                             "AdminCreateUserApp"
                         )
                     }
