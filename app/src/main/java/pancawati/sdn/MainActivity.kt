@@ -54,8 +54,10 @@ import pancawati.sdn.model.EskulItem
 import pancawati.sdn.model.EskulPembinaItem
 import pancawati.sdn.model.EskulPesertaItem
 import pancawati.sdn.model.ForumPostItem
+import pancawati.sdn.model.ForumReplyItem
 import pancawati.sdn.model.FriendItem
 import pancawati.sdn.model.FriendRequestItem
+import pancawati.sdn.model.FriendRequestStatus
 import pancawati.sdn.model.MadingItem
 import pancawati.sdn.model.NilaiItem
 import pancawati.sdn.model.PengumumanItem
@@ -311,6 +313,19 @@ class MainActivity : ComponentActivity() {
                     } ?: UserRole.SISWA
                 }
 
+                fun parseAttendanceStatus(raw: String): AttendanceStatus {
+                    return AttendanceStatus.entries.firstOrNull {
+                        it.name.equals(raw.trim(), ignoreCase = true) ||
+                            it.label.equals(raw.trim(), ignoreCase = true)
+                    } ?: AttendanceStatus.HADIR
+                }
+
+                fun parseFriendStatus(raw: String): FriendRequestStatus {
+                    return FriendRequestStatus.entries.firstOrNull {
+                        it.name.equals(raw.trim(), ignoreCase = true)
+                    } ?: FriendRequestStatus.PENDING
+                }
+
                 fun getWebClientIdOrEmpty(): String {
                     val resId = resources.getIdentifier(
                         "default_web_client_id",
@@ -324,6 +339,20 @@ class MainActivity : ComponentActivity() {
                     if (user == null || !user.isActive) {
                         clearSessionLists()
                         return
+                    }
+
+                    val piketSnap = db.collection("warga_piket").limit(100).get().await()
+                    wargaPiketList = piketSnap.documents.map { doc ->
+                        WargaPiketItem(
+                            id = doc.id,
+                            hari = doc.getString("hari").orEmpty().ifBlank { ESKUL_DAYS.first() },
+                            namaPetugas = doc.getString("namaPetugas").orEmpty(),
+                            kategoriJabatan = doc.getString("kategoriJabatan").orEmpty().ifBlank { "Siswa" },
+                            kelas = doc.getString("kelas").orEmpty(),
+                            jabatan = doc.getString("jabatan").orEmpty(),
+                            tugasPiket = doc.getString("tugasPiket").orEmpty(),
+                            targetUid = doc.getString("targetUid").orEmpty()
+                        )
                     }
 
                     val madingSnap = db.collection("mading")
@@ -403,6 +432,185 @@ class MainActivity : ComponentActivity() {
                             pembina = doc.getString("pembina").orEmpty(),
                             jadwal = doc.getString("jadwal").orEmpty(),
                             keterangan = doc.getString("keterangan").orEmpty()
+                        )
+                    }
+
+                    val pengumumanSnap = db.collection("pengumuman").limit(50).get().await()
+                    pengumumanList = pengumumanSnap.documents.map { doc ->
+                        PengumumanItem(
+                            id = doc.id,
+                            judul = doc.getString("judul").orEmpty(),
+                            isi = doc.getString("isi").orEmpty(),
+                            authorName = doc.getString("authorName").orEmpty(),
+                            authorRole = doc.getString("authorRole").orEmpty()
+                        )
+                    }
+
+                    val belajarSnap = db.collection("belajar_daring").limit(50).get().await()
+                    belajarDaringList = belajarSnap.documents.map { doc ->
+                        BelajarDaringItem(
+                            id = doc.id,
+                            kelas = doc.getString("kelas").orEmpty(),
+                            mapel = doc.getString("mapel").orEmpty(),
+                            judulMateri = doc.getString("judulMateri").orEmpty(),
+                            tautanAtauTugas = doc.getString("tautanAtauTugas").orEmpty(),
+                            guruNama = doc.getString("guruNama").orEmpty()
+                        )
+                    }
+
+                    val perpusSnap = db.collection("perpustakaan").limit(50).get().await()
+                    perpustakaanList = perpusSnap.documents.map { doc ->
+                        PerpustakaanItem(
+                            id = doc.id,
+                            kodeBuku = doc.getString("kodeBuku").orEmpty(),
+                            judulBuku = doc.getString("judulBuku").orEmpty(),
+                            penulis = doc.getString("penulis").orEmpty(),
+                            kategori = doc.getString("kategori").orEmpty(),
+                            statusTersedia = doc.getString("statusTersedia").orEmpty().ifBlank { "Tersedia" }
+                        )
+                    }
+
+                    val ujianSnap = db.collection("ulangan_uan").limit(50).get().await()
+                    ulanganUanList = ujianSnap.documents.map { doc ->
+                        UlanganUanItem(
+                            id = doc.id,
+                            kelas = doc.getString("kelas").orEmpty(),
+                            mapel = doc.getString("mapel").orEmpty(),
+                            jenisUjian = doc.getString("jenisUjian").orEmpty(),
+                            tanggalWaktu = doc.getString("tanggalWaktu").orEmpty(),
+                            tautanAtauRuang = doc.getString("tautanAtauRuang").orEmpty()
+                        )
+                    }
+
+                    val absensiSnap = db.collection("absensi").limit(150).get().await()
+                    absensiList = absensiSnap.documents.map { doc ->
+                        AbsensiItem(
+                            id = doc.id,
+                            tanggal = doc.getString("tanggal").orEmpty(),
+                            jamMasuk = doc.getString("jamMasuk").orEmpty(),
+                            cycleKey = doc.getString("cycleKey").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            siswaId = doc.getString("siswaId").orEmpty(),
+                            siswaNama = doc.getString("siswaNama").orEmpty(),
+                            status = parseAttendanceStatus(doc.getString("status").orEmpty())
+                        )
+                    }
+
+                    val nilaiSnap = db.collection("nilai").limit(100).get().await()
+                    nilaiList = nilaiSnap.documents.map { doc ->
+                        NilaiItem(
+                            id = doc.id,
+                            kelas = doc.getString("kelas").orEmpty(),
+                            mapel = doc.getString("mapel").orEmpty(),
+                            siswaId = doc.getString("siswaId").orEmpty(),
+                            siswaNama = doc.getString("siswaNama").orEmpty(),
+                            jenisPenilaian = doc.getString("jenisPenilaian").orEmpty(),
+                            skor = doc.getDouble("skor") ?: 0.0
+                        )
+                    }
+
+                    val bansosSnap = db.collection("bansos").limit(100).get().await()
+                    bansosList = bansosSnap.documents.map { doc ->
+                        BansosItem(
+                            id = doc.id,
+                            program = doc.getString("program").orEmpty(),
+                            siswaId = doc.getString("siswaId").orEmpty(),
+                            siswaNama = doc.getString("siswaNama").orEmpty(),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            statusPenyaluran = doc.getString("statusPenyaluran").orEmpty(),
+                            catatan = doc.getString("catatan").orEmpty()
+                        )
+                    }
+
+                    val forumSnap = db.collection("forum_posts")
+                        .orderBy("createdAt", Query.Direction.DESCENDING)
+                        .limit(50)
+                        .get()
+                        .await()
+                    forumPosts = forumSnap.documents.map { doc ->
+                        val repliesSnap = doc.reference.collection("replies")
+                            .orderBy("createdAt", Query.Direction.ASCENDING)
+                            .get()
+                            .await()
+                        val replies = repliesSnap.documents.map { rDoc ->
+                            ForumReplyItem(
+                                id = rDoc.id,
+                                postId = doc.id,
+                                content = rDoc.getString("content").orEmpty(),
+                                authorUid = rDoc.getString("authorUid").orEmpty(),
+                                authorName = rDoc.getString("authorName").orEmpty(),
+                                authorRole = rDoc.getString("authorRole").orEmpty(),
+                                createdAt = rDoc.getLong("createdAt") ?: 0L
+                            )
+                        }
+                        ForumPostItem(
+                            id = doc.id,
+                            title = doc.getString("title").orEmpty(),
+                            content = doc.getString("content").orEmpty(),
+                            category = doc.getString("category").orEmpty().ifBlank { "Umum" },
+                            authorUid = doc.getString("authorUid").orEmpty(),
+                            authorName = doc.getString("authorName").orEmpty(),
+                            authorRole = doc.getString("authorRole").orEmpty(),
+                            authorKelas = doc.getString("authorKelas").orEmpty(),
+                            createdAt = doc.getLong("createdAt") ?: 0L,
+                            replies = replies
+                        )
+                    }
+
+                    val friendsSnap = db.collection("friends").document(user.uid).collection("list").get().await()
+                    friendsList = friendsSnap.documents.map { doc ->
+                        FriendItem(
+                            uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
+                            fullName = doc.getString("fullName").orEmpty(),
+                            username = doc.getString("username").orEmpty(),
+                            email = doc.getString("email").orEmpty(),
+                            role = parseRole(doc.getString("role").orEmpty()),
+                            kelas = doc.getString("kelas").orEmpty(),
+                            since = doc.getLong("since") ?: 0L
+                        )
+                    }
+
+                    val inReqSnap = db.collection("friend_requests")
+                        .whereEqualTo("toUid", user.uid)
+                        .get()
+                        .await()
+                    incomingFriendRequests = inReqSnap.documents.mapNotNull { doc ->
+                        val st = parseFriendStatus(doc.getString("status").orEmpty())
+                        if (st != FriendRequestStatus.PENDING) null
+                        else FriendRequestItem(
+                            id = doc.id,
+                            fromUid = doc.getString("fromUid").orEmpty(),
+                            fromName = doc.getString("fromName").orEmpty(),
+                            fromUsername = doc.getString("fromUsername").orEmpty(),
+                            fromKelas = doc.getString("fromKelas").orEmpty(),
+                            fromRole = parseRole(doc.getString("fromRole").orEmpty()),
+                            toUid = doc.getString("toUid").orEmpty(),
+                            toName = doc.getString("toName").orEmpty(),
+                            toUsername = doc.getString("toUsername").orEmpty(),
+                            status = st,
+                            createdAt = doc.getLong("createdAt") ?: 0L
+                        )
+                    }
+
+                    val outReqSnap = db.collection("friend_requests")
+                        .whereEqualTo("fromUid", user.uid)
+                        .get()
+                        .await()
+                    outgoingFriendRequests = outReqSnap.documents.mapNotNull { doc ->
+                        val st = parseFriendStatus(doc.getString("status").orEmpty())
+                        if (st != FriendRequestStatus.PENDING) null
+                        else FriendRequestItem(
+                            id = doc.id,
+                            fromUid = doc.getString("fromUid").orEmpty(),
+                            fromName = doc.getString("fromName").orEmpty(),
+                            fromUsername = doc.getString("fromUsername").orEmpty(),
+                            fromKelas = doc.getString("fromKelas").orEmpty(),
+                            fromRole = parseRole(doc.getString("fromRole").orEmpty()),
+                            toUid = doc.getString("toUid").orEmpty(),
+                            toName = doc.getString("toName").orEmpty(),
+                            toUsername = doc.getString("toUsername").orEmpty(),
+                            status = st,
+                            createdAt = doc.getLong("createdAt") ?: 0L
                         )
                     }
 
@@ -860,14 +1068,194 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveWargaPiket = { _: String?, _: String, _: String, _: String, _: String, _: String, _: String -> },
-                                onDeleteWargaPiket = { _: WargaPiketItem -> },
-                                onSyncAbsensiAndPiket = { _: List<PiketSyncTarget>, _: AttendanceStatus -> },
-                                onSaveEskulPembina = { _: String?, _: String, _: String, _: String, _: String, _: String, _: String -> },
-                                onDeleteEskulPembina = { _: EskulPembinaItem -> },
-                                onSaveEskulPeserta = { _: String?, _: String, _: String, _: String -> },
-                                onDeleteEskulPeserta = { _: EskulPesertaItem -> },
-                                onSaveEskulDokumentasi = { _: String, _: String, _: String, _: String, _: String -> },
+                                onSaveWargaPiket = { existingId: String?, hariVal: String, namaVal: String, kategoriVal: String, kelasVal: String, jabatanVal: String, tugasVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (namaVal.isBlank()) {
+                                                statusMessage = "Nama petugas wajib diisi."
+                                                return@launch
+                                            }
+                                            val finalKelas = if (activeUser.role == UserRole.WALI_KELAS) {
+                                                activeUser.kelas.ifBlank { kelasVal.trim() }
+                                            } else {
+                                                kelasVal.trim()
+                                            }
+                                            val payload = mapOf(
+                                                "hari" to hariVal.trim(),
+                                                "namaPetugas" to namaVal.trim(),
+                                                "kategoriJabatan" to kategoriVal.trim(),
+                                                "kelas" to finalKelas,
+                                                "jabatan" to jabatanVal.trim(),
+                                                "tugasPiket" to tugasVal.trim(),
+                                                "targetUid" to activeUser.uid,
+                                                "updatedAt" to System.currentTimeMillis()
+                                            )
+                                            if (existingId.isNullOrBlank()) {
+                                                db.collection("warga_piket").add(payload).await()
+                                            } else {
+                                                db.collection("warga_piket").document(existingId).set(payload).await()
+                                            }
+                                            statusMessage = "Jadwal Warga & Piket tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan jadwal piket."
+                                        }
+                                    }
+                                },
+                                onDeleteWargaPiket = { item: WargaPiketItem ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("warga_piket").document(item.id).delete().await()
+                                            statusMessage = "Data piket ${item.namaPetugas} dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data piket."
+                                        }
+                                    }
+                                },
+                                onSyncAbsensiAndPiket = { targets: List<PiketSyncTarget>, st: AttendanceStatus ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val now = System.currentTimeMillis()
+                                            val tgl = formatTanggalWib(now)
+                                            val jam = formatJamMasukWib(now)
+                                            val cycle = currentAttendanceCycleKeyWib(now)
+                                            targets.forEach { t ->
+                                                db.collection("absensi").add(
+                                                    mapOf(
+                                                        "tanggal" to tgl,
+                                                        "jamMasuk" to jam,
+                                                        "cycleKey" to cycle,
+                                                        "kelas" to t.kelas,
+                                                        "siswaId" to t.targetUid,
+                                                        "siswaNama" to t.namaPetugas,
+                                                        "status" to st.name,
+                                                        "createdAt" to now
+                                                    )
+                                                ).await()
+                                            }
+                                            statusMessage = "Sinkronisasi ${targets.size} petugas piket ke absensi berhasil."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyinkronkan absensi piket."
+                                        }
+                                    }
+                                },
+                                onSaveEskulPembina = { existingId: String?, pembinaVal: String, kategoriVal: String, cabangVal: String, hariVal: String, waktuVal: String, lokasiVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val isAdminOrKepsek = activeUser.role in listOf(
+                                                UserRole.ADMIN_UTAMA,
+                                                UserRole.KEPALA_SEKOLAH
+                                            )
+                                            if (!isAdminOrKepsek) {
+                                                statusMessage = "Hanya Admin Utama dan Kepala Sekolah yang dapat menetapkan pembina eskul."
+                                                return@launch
+                                            }
+                                            if (pembinaVal.isBlank() || cabangVal.isBlank() || hariVal.isBlank()) {
+                                                statusMessage = "Nama/email pembina, cabang eskul, dan hari wajib diisi."
+                                                return@launch
+                                            }
+                                            val cleanWaktu = waktuVal.trim().ifBlank { "14:00 WIB" }
+                                            val payload = mapOf(
+                                                "pembinaNamaOrEmail" to pembinaVal.trim(),
+                                                "kategoriPembina" to kategoriVal.trim().ifBlank { "Guru" },
+                                                "cabangEskul" to cabangVal.trim(),
+                                                "hari" to hariVal.trim(),
+                                                "waktuWib" to cleanWaktu,
+                                                "lokasi" to lokasiVal.trim(),
+                                                "isActiveAssigned" to true,
+                                                "updatedAt" to System.currentTimeMillis()
+                                            )
+                                            if (existingId.isNullOrBlank()) {
+                                                db.collection("eskul_pembina").add(payload).await()
+                                            } else {
+                                                db.collection("eskul_pembina").document(existingId).set(payload).await()
+                                            }
+                                            statusMessage = "Pembina eskul ${pembinaVal.trim()} ditetapkan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menetapkan pembina eskul."
+                                        }
+                                    }
+                                },
+                                onDeleteEskulPembina = { item: EskulPembinaItem ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("eskul_pembina").document(item.id).delete().await()
+                                            statusMessage = "Cabang eskul ${item.cabangEskul} dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data eskul."
+                                        }
+                                    }
+                                },
+                                onSaveEskulPeserta = { existingId: String?, namaSiswaVal: String, kelasVal: String, cabangVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val isSiswa = activeUser.role == UserRole.SISWA
+                                            val finalNama = if (isSiswa) activeUser.fullName else namaSiswaVal.trim()
+                                            val finalKelas = if (isSiswa) activeUser.kelas.ifBlank { ESKUL_CLASSES.first() } else kelasVal.trim()
+                                            if (finalNama.isBlank()) {
+                                                statusMessage = "Nama peserta wajib diisi."
+                                                return@launch
+                                            }
+                                            val payload = mapOf(
+                                                "siswaUid" to if (isSiswa) activeUser.uid else "",
+                                                "namaSiswa" to finalNama,
+                                                "kelas" to finalKelas,
+                                                "cabangEskul" to cabangVal.trim(),
+                                                "updatedAt" to System.currentTimeMillis()
+                                            )
+                                            if (existingId.isNullOrBlank()) {
+                                                db.collection("eskul_peserta").add(payload).await()
+                                            } else {
+                                                db.collection("eskul_peserta").document(existingId).set(payload).await()
+                                            }
+                                            statusMessage = "Peserta eskul $finalNama tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan peserta eskul."
+                                        }
+                                    }
+                                },
+                                onDeleteEskulPeserta = { peserta: EskulPesertaItem ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("eskul_peserta").document(peserta.id).delete().await()
+                                            statusMessage = "Peserta ${peserta.namaSiswa} dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus peserta eskul."
+                                        }
+                                    }
+                                },
+                                onSaveEskulDokumentasi = { cabangVal: String, namaKelompokVal: String, fotoBase64Val: String, namaFileVal: String, catatanVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (catatanVal.isBlank()) {
+                                                statusMessage = "Catatan kegiatan wajib diisi."
+                                                return@launch
+                                            }
+                                            db.collection("eskul_dokumentasi").add(
+                                                mapOf(
+                                                    "cabangEskul" to cabangVal.trim(),
+                                                    "namaSiswaAtauKelompok" to namaKelompokVal.trim(),
+                                                    "fotoBase64" to fotoBase64Val,
+                                                    "namaFileFoto" to namaFileVal.trim(),
+                                                    "catatanKemajuan" to catatanVal.trim(),
+                                                    "authorUid" to activeUser.uid,
+                                                    "authorName" to activeUser.fullName,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Dokumentasi eskul tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan dokumentasi eskul."
+                                        }
+                                    }
+                                },
                                 onSaveMading = { existingId: String?, kategoriVal: String, judulVal: String, namaVal: String, kelasVal: String, isiVal: String, fotoBase64Val: String, namaFileFotoVal: String ->
                                     lifecycleScope.launch {
                                         try {
@@ -880,11 +1268,9 @@ class MainActivity : ComponentActivity() {
                                                 statusMessage = "Siswa hanya dapat melihat Mading Sekolah."
                                                 return@launch
                                             }
-
                                             val now = System.currentTimeMillis()
                                             val tanggalNow = formatTanggalWib(now)
                                             val waktuNow = formatWaktuMadingWib(now)
-
                                             val finalNama = when {
                                                 isMadingSekolah && activeUser.role != UserRole.ADMIN_UTAMA -> activeUser.fullName
                                                 !isMadingSekolah && activeUser.role == UserRole.SISWA -> activeUser.fullName
@@ -897,7 +1283,6 @@ class MainActivity : ComponentActivity() {
                                                 }
                                                 else -> kelasVal.trim()
                                             }
-
                                             val payload = mapOf(
                                                 "kategori" to if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas",
                                                 "judul" to judulVal.trim(),
@@ -912,24 +1297,10 @@ class MainActivity : ComponentActivity() {
                                                 "waktuLabel" to waktuNow,
                                                 "createdAt" to now
                                             )
-
                                             if (existingId.isNullOrBlank()) {
                                                 db.collection("mading").add(payload).await()
                                             } else {
                                                 db.collection("mading").document(existingId).set(payload).await()
-                                            }
-
-                                            if (appsScriptUrl.isNotBlank()) {
-                                                runCatching {
-                                                    postRekapRow(
-                                                        scriptUrl = appsScriptUrl,
-                                                        modul = if (isMadingSekolah) "Mading_Sekolah" else "Mading_Kelas",
-                                                        actor = activeUser,
-                                                        kelas = finalKelas,
-                                                        judulOrNama = judulVal.trim(),
-                                                        detailOrStatus = "$finalNama • $tanggalNow $waktuNow"
-                                                    )
-                                                }
                                             }
                                             statusMessage = "Postingan ${if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas"} tersimpan."
                                             loadAllSessionData(activeUser)
@@ -951,20 +1322,323 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onCreateEskul = { _: String, _: String, _: String, _: String -> },
                                 onCreateMading = { _: String, _: String, _: String, _: String, _: String -> },
-                                onCreatePengumuman = { _: String, _: String -> },
-                                onCreateBelajarDaring = { _: String, _: String, _: String, _: String -> },
-                                onCreatePerpustakaan = { _: String, _: String, _: String, _: String -> },
-                                onCreateUlanganUan = { _: String, _: String, _: String, _: String, _: String -> },
-                                onCreateAbsensi = { _: String, _: String, _: String, _: String, _: AttendanceStatus -> },
-                                onCreateNilai = { _: String, _: String, _: String, _: String, _: String, _: Double -> },
-                                onCreateBansos = { _: String, _: String, _: String, _: String, _: String, _: String -> },
-                                onCreateForumPost = { _: String, _: String, _: String -> },
-                                onReplyForumPost = { _: String, _: String -> },
-                                onDeleteForumPost = { _: String -> },
-                                onSendFriendRequest = { _: RegisteredUser -> },
-                                onAcceptFriendRequest = { _: FriendRequestItem -> },
-                                onRejectFriendRequest = { _: FriendRequestItem -> },
-                                onAddFriendByQrPayload = { _: String -> },
+                                onCreatePengumuman = { judulVal: String, isiVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (judulVal.isBlank() || isiVal.isBlank()) {
+                                                statusMessage = "Judul dan isi pengumuman wajib diisi."
+                                                return@launch
+                                            }
+                                            db.collection("pengumuman").add(
+                                                mapOf(
+                                                    "judul" to judulVal.trim(),
+                                                    "isi" to isiVal.trim(),
+                                                    "authorName" to activeUser.fullName,
+                                                    "authorRole" to activeUser.role.label,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Pengumuman dipublikasikan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan pengumuman."
+                                        }
+                                    }
+                                },
+                                onCreateBelajarDaring = { kelasVal: String, mapelVal: String, judulVal: String, tautanVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("belajar_daring").add(
+                                                mapOf(
+                                                    "kelas" to kelasVal.trim(),
+                                                    "mapel" to mapelVal.trim(),
+                                                    "judulMateri" to judulVal.trim(),
+                                                    "tautanAtauTugas" to tautanVal.trim(),
+                                                    "guruNama" to activeUser.fullName,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Materi belajar daring tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan materi."
+                                        }
+                                    }
+                                },
+                                onCreatePerpustakaan = { kodeVal: String, judulVal: String, penulisVal: String, kategoriVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("perpustakaan").add(
+                                                mapOf(
+                                                    "kodeBuku" to kodeVal.trim(),
+                                                    "judulBuku" to judulVal.trim(),
+                                                    "penulis" to penulisVal.trim(),
+                                                    "kategori" to kategoriVal.trim(),
+                                                    "statusTersedia" to "Tersedia",
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Buku perpustakaan tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan buku."
+                                        }
+                                    }
+                                },
+                                onCreateUlanganUan = { kelasVal: String, mapelVal: String, jenisVal: String, waktuVal: String, ruangVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("ulangan_uan").add(
+                                                mapOf(
+                                                    "kelas" to kelasVal.trim(),
+                                                    "mapel" to mapelVal.trim(),
+                                                    "jenisUjian" to jenisVal.trim(),
+                                                    "tanggalWaktu" to waktuVal.trim(),
+                                                    "tautanAtauRuang" to ruangVal.trim(),
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Jadwal ujian tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan jadwal ujian."
+                                        }
+                                    }
+                                },
+                                onCreateAbsensi = { kelasVal: String, siswaIdVal: String, siswaNamaVal: String, _: String, st: AttendanceStatus ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val now = System.currentTimeMillis()
+                                            db.collection("absensi").add(
+                                                mapOf(
+                                                    "tanggal" to formatTanggalWib(now),
+                                                    "jamMasuk" to formatJamMasukWib(now),
+                                                    "cycleKey" to currentAttendanceCycleKeyWib(now),
+                                                    "kelas" to kelasVal.trim(),
+                                                    "siswaId" to siswaIdVal.ifBlank { activeUser.uid },
+                                                    "siswaNama" to siswaNamaVal.trim().ifBlank { activeUser.fullName },
+                                                    "status" to st.name,
+                                                    "createdAt" to now
+                                                )
+                                            ).await()
+                                            statusMessage = "Absensi tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan absensi."
+                                        }
+                                    }
+                                },
+                                onCreateNilai = { kelasVal: String, mapelVal: String, _: String, siswaNamaVal: String, jenisVal: String, skorVal: Double ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("nilai").add(
+                                                mapOf(
+                                                    "kelas" to kelasVal.trim(),
+                                                    "mapel" to mapelVal.trim(),
+                                                    "siswaNama" to siswaNamaVal.trim(),
+                                                    "jenisPenilaian" to jenisVal.trim(),
+                                                    "skor" to skorVal,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Nilai tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan nilai."
+                                        }
+                                    }
+                                },
+                                onCreateBansos = { programVal: String, _: String, siswaNamaVal: String, kelasVal: String, statusVal: String, catatanVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("bansos").add(
+                                                mapOf(
+                                                    "program" to programVal.trim(),
+                                                    "siswaNama" to siswaNamaVal.trim(),
+                                                    "kelas" to kelasVal.trim(),
+                                                    "statusPenyaluran" to statusVal.trim(),
+                                                    "catatan" to catatanVal.trim(),
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Data program tersimpan."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan data program."
+                                        }
+                                    }
+                                },
+                                onCreateForumPost = { titleVal: String, categoryVal: String, contentVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (titleVal.isBlank() || contentVal.isBlank()) {
+                                                statusMessage = "Judul dan isi forum wajib diisi."
+                                                return@launch
+                                            }
+                                            db.collection("forum_posts").add(
+                                                mapOf(
+                                                    "title" to titleVal.trim(),
+                                                    "category" to categoryVal.trim().ifBlank { "Umum" },
+                                                    "content" to contentVal.trim(),
+                                                    "authorUid" to activeUser.uid,
+                                                    "authorName" to activeUser.fullName,
+                                                    "authorRole" to activeUser.role.label,
+                                                    "authorKelas" to activeUser.kelas,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Topik forum terkirim."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal mengirim topik forum."
+                                        }
+                                    }
+                                },
+                                onReplyForumPost = { postIdVal: String, replyContent: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            if (replyContent.isBlank()) {
+                                                statusMessage = "Isi balasan tidak boleh kosong."
+                                                return@launch
+                                            }
+                                            db.collection("forum_posts")
+                                                .document(postIdVal)
+                                                .collection("replies")
+                                                .add(
+                                                    mapOf(
+                                                        "content" to replyContent.trim(),
+                                                        "authorUid" to activeUser.uid,
+                                                        "authorName" to activeUser.fullName,
+                                                        "authorRole" to activeUser.role.label,
+                                                        "createdAt" to System.currentTimeMillis()
+                                                    )
+                                                )
+                                                .await()
+                                            statusMessage = "Balasan terkirim."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal mengirim balasan."
+                                        }
+                                    }
+                                },
+                                onDeleteForumPost = { postIdVal: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("forum_posts").document(postIdVal).delete().await()
+                                            statusMessage = "Topik forum dihapus."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menghapus topik forum."
+                                        }
+                                    }
+                                },
+                                onSendFriendRequest = { targetUser: RegisteredUser ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("friend_requests").add(
+                                                mapOf(
+                                                    "fromUid" to activeUser.uid,
+                                                    "fromName" to activeUser.fullName,
+                                                    "fromUsername" to activeUser.username,
+                                                    "fromKelas" to activeUser.kelas,
+                                                    "fromRole" to activeUser.role.name,
+                                                    "toUid" to targetUser.uid,
+                                                    "toName" to targetUser.fullName,
+                                                    "toUsername" to targetUser.username,
+                                                    "status" to FriendRequestStatus.PENDING.name,
+                                                    "createdAt" to System.currentTimeMillis()
+                                                )
+                                            ).await()
+                                            statusMessage = "Permintaan pertemanan dikirim ke ${targetUser.fullName}."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal mengirim permintaan."
+                                        }
+                                    }
+                                },
+                                onAcceptFriendRequest = { req: FriendRequestItem ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("friend_requests").document(req.id)
+                                                .update("status", FriendRequestStatus.ACCEPTED.name)
+                                                .await()
+                                            val now = System.currentTimeMillis()
+                                            db.collection("friends").document(activeUser.uid)
+                                                .collection("list").document(req.fromUid)
+                                                .set(
+                                                    mapOf(
+                                                        "uid" to req.fromUid,
+                                                        "fullName" to req.fromName,
+                                                        "username" to req.fromUsername,
+                                                        "role" to req.fromRole.name,
+                                                        "kelas" to req.fromKelas,
+                                                        "since" to now
+                                                    )
+                                                ).await()
+                                            db.collection("friends").document(req.fromUid)
+                                                .collection("list").document(activeUser.uid)
+                                                .set(
+                                                    mapOf(
+                                                        "uid" to activeUser.uid,
+                                                        "fullName" to activeUser.fullName,
+                                                        "username" to activeUser.username,
+                                                        "role" to activeUser.role.name,
+                                                        "kelas" to activeUser.kelas,
+                                                        "since" to now
+                                                    )
+                                                ).await()
+                                            statusMessage = "Pertemanan dengan ${req.fromName} diterima."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menerima pertemanan."
+                                        }
+                                    }
+                                },
+                                onRejectFriendRequest = { req: FriendRequestItem ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            db.collection("friend_requests").document(req.id)
+                                                .update("status", FriendRequestStatus.REJECTED.name)
+                                                .await()
+                                            statusMessage = "Permintaan pertemanan ditolak."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menolak permintaan."
+                                        }
+                                    }
+                                },
+                                onAddFriendByQrPayload = { payload: String ->
+                                    lifecycleScope.launch {
+                                        try {
+                                            val clean = payload.trim()
+                                            val targetUid = clean.removePrefix("pancawati.sdn:user:").trim()
+                                            val matched = directoryUsers.firstOrNull {
+                                                it.uid == targetUid || it.qrPayload() == clean
+                                            }
+                                            if (matched == null || matched.uid == activeUser.uid) {
+                                                statusMessage = "Kode QR tidak valid atau milik akun sendiri."
+                                                return@launch
+                                            }
+                                            val now = System.currentTimeMillis()
+                                            db.collection("friends").document(activeUser.uid)
+                                                .collection("list").document(matched.uid)
+                                                .set(
+                                                    mapOf(
+                                                        "uid" to matched.uid,
+                                                        "fullName" to matched.fullName,
+                                                        "username" to matched.username,
+                                                        "role" to matched.role.name,
+                                                        "kelas" to matched.kelas,
+                                                        "since" to now
+                                                    )
+                                                ).await()
+                                            statusMessage = "${matched.fullName} ditambahkan ke daftar teman."
+                                            loadAllSessionData(activeUser)
+                                        } catch (e: Exception) {
+                                            statusMessage = e.localizedMessage ?: "Gagal menambah teman via QR."
+                                        }
+                                    }
+                                },
                                 onLogout = {
                                     lifecycleScope.launch {
                                         auth.signOut()
