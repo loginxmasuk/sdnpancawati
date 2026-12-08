@@ -350,6 +350,8 @@ class MainActivity : ComponentActivity() {
                             kategoriJabatan = doc.getString("kategoriJabatan").orEmpty().ifBlank { "Siswa" },
                             kelas = doc.getString("kelas").orEmpty(),
                             jabatan = doc.getString("jabatan").orEmpty(),
+                            jamPiket = doc.getString("jamPiket").orEmpty(),
+                            areaPiket = doc.getString("areaPiket").orEmpty(),
                             tugasPiket = doc.getString("tugasPiket").orEmpty(),
                             targetUid = doc.getString("targetUid").orEmpty()
                         )
@@ -1068,7 +1070,7 @@ class MainActivity : ComponentActivity() {
                                         }
                                     }
                                 },
-                                onSaveWargaPiket = { existingId: String?, hariVal: String, namaVal: String, kategoriVal: String, kelasVal: String, jabatanVal: String, tugasVal: String ->
+                                onSaveWargaPiket = { existingId: String?, hariVal: String, namaVal: String, kategoriVal: String, kelasVal: String, jabatanVal: String, jamPiketVal: String, areaPiketVal: String, tugasVal: String ->
                                     lifecycleScope.launch {
                                         try {
                                             if (namaVal.isBlank()) {
@@ -1086,6 +1088,8 @@ class MainActivity : ComponentActivity() {
                                                 "kategoriJabatan" to kategoriVal.trim(),
                                                 "kelas" to finalKelas,
                                                 "jabatan" to jabatanVal.trim(),
+                                                "jamPiket" to jamPiketVal.trim(),
+                                                "areaPiket" to areaPiketVal.trim(),
                                                 "tugasPiket" to tugasVal.trim(),
                                                 "targetUid" to activeUser.uid,
                                                 "updatedAt" to System.currentTimeMillis()
