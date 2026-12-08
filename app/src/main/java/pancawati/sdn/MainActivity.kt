@@ -1037,7 +1037,7 @@ private fun PancawatiRoot(
                 }
             }
         },
-        onRegisterUser = { fullName, username, email, password, role, kelas ->
+                onRegisterUser = { fullName, username, email, password, role, kelas ->
             if (activeUser.role != UserRole.ADMIN_UTAMA) {
                 statusMessage = "Hanya Admin Utama yang dapat membuat akun baru."
             } else {
@@ -1053,7 +1053,7 @@ private fun PancawatiRoot(
                                 FirebaseApp.getInstance("AdminCreateUserApp")
                             } catch (_: Exception) {
                                 FirebaseApp.initializeApp(
-                                    this@MainActivity,
+                                    context.applicationContext,
                                     FirebaseApp.getInstance().options,
                                     "AdminCreateUserApp"
                                 )
@@ -1069,6 +1069,7 @@ private fun PancawatiRoot(
                                 preferredRole = role,
                                 preferredKelas = kelas.trim()
                             )
+
                             secondaryAuth.signOut()
                             statusMessage = "Akun $cleanName (${role.label}) berhasil dibuat."
                         } catch (e: Exception) {
