@@ -37,15 +37,23 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import pancawati.sdn.model.ESKUL_CLASSES
 import pancawati.sdn.model.MadingItem
 import pancawati.sdn.model.RegisteredUser
 import pancawati.sdn.model.UserRole
 import java.io.ByteArrayOutputStream
 
-private val MADING_CATEGORIES = listOf(
+private val MADING_CATEGORIES: List<String> = listOf(
     "Mading Kelas",
     "Mading Sekolah"
+)
+
+private val MADING_CLASSES: List<String> = listOf(
+    "Kelas 1",
+    "Kelas 2",
+    "Kelas 3",
+    "Kelas 4",
+    "Kelas 5",
+    "Kelas 6"
 )
 
 private fun decodeBase64ToBitmap(base64Str: String) = try {
@@ -101,7 +109,7 @@ fun MadingSection(
         mutableStateOf(currentUser.fullName.ifBlank { currentUser.username })
     }
     var kelas by remember {
-        mutableStateOf(currentUser.kelas.ifBlank { ESKUL_CLASSES.first() })
+        mutableStateOf(currentUser.kelas.ifBlank { MADING_CLASSES.first() })
     }
     var isi by remember { mutableStateOf("") }
     var fotoBase64 by remember { mutableStateOf("") }
@@ -163,7 +171,7 @@ fun MadingSection(
                 if (kategori == "Mading Kelas") {
                     Text("Pilihan Kelas Cepat", style = MaterialTheme.typography.labelMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ESKUL_CLASSES.take(3).forEach { kls ->
+                        MADING_CLASSES.take(3).forEach { kls ->
                             FilterChip(
                                 selected = kelas == kls,
                                 onClick = { kelas = kls },
@@ -172,7 +180,7 @@ fun MadingSection(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ESKUL_CLASSES.drop(3).forEach { kls ->
+                        MADING_CLASSES.drop(3).forEach { kls ->
                             FilterChip(
                                 selected = kelas == kls,
                                 onClick = { kelas = kls },
@@ -322,7 +330,7 @@ fun MadingSection(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (listOf("Semua") + ESKUL_CLASSES.take(3)).forEach { fcl ->
+                    (listOf("Semua") + MADING_CLASSES.take(3)).forEach { fcl ->
                         FilterChip(
                             selected = filterKelas == fcl,
                             onClick = { filterKelas = fcl },
@@ -331,7 +339,7 @@ fun MadingSection(
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    ESKUL_CLASSES.drop(3).forEach { fcl ->
+                    MADING_CLASSES.drop(3).forEach { fcl ->
                         FilterChip(
                             selected = filterKelas == fcl,
                             onClick = { filterKelas = fcl },
@@ -389,7 +397,7 @@ fun MadingSection(
                                         kategori = item.kategori.ifBlank { "Mading Kelas" }
                                         judul = item.judul
                                         karyaOleh = item.karyaOleh
-                                        kelas = item.kelas.ifBlank { ESKUL_CLASSES.first() }
+                                        kelas = item.kelas.ifBlank { MADING_CLASSES.first() }
                                         isi = item.isi
                                         fotoBase64 = item.fotoBase64
                                         namaFileFoto = item.namaFileFoto
