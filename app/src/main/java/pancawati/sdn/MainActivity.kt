@@ -3,44 +3,35 @@ package pancawati.sdn
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.credentials.CredentialManager
-import androidx.credentials.GetCredentialRequest
-import androidx.credentials.exceptions.GetCredentialException
-import androidx.lifecycle.lifecycleScope
-import com.google.android.libraries.identity.googleid.GetGoogleIdOption
-import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
-import com.google.firebase.FirebaseApp
-import com.google.firebase.appcheck.FirebaseAppCheck
-import com.google.firebase.appcheck.debug.DebugAppCheckProviderFactory
-import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
+import com.google.android.gms.common.api.ApiException
 import com.google.firebase.auth.ActionCodeSettings
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
-import com.google.firebase.auth.ktx.auth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
-import com.google.firebase.firestore.ktx.firestore
-import com.google.firebase.ktx.Firebase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 import pancawati.sdn.model.AbsensiItem
 import pancawati.sdn.model.AttendanceStatus
@@ -70,1592 +61,77 @@ import pancawati.sdn.ui.LoginScreen
 import pancawati.sdn.ui.MainAppScreen
 import pancawati.sdn.ui.PancawatiTheme
 import pancawati.sdn.ui.PiketSyncTarget
-import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-fun currentAttendanceCycleKeyWib(nowMillis: Long = System.currentTimeMillis()): String {
-    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
-    val sixHoursMillis = 6L * 60L * 60L * 1000L
-    val shiftedMillis = nowMillis - sixHoursMillis
-    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply {
-        timeZone = wibZone
-    }
-    return sdf.format(Date(shiftedMillis))
-}
-
-fun formatTanggalWib(nowMillis: Long = System.currentTimeMillis()): String {
-    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
-    val sdf = SimpleDateFormat("d/M/yyyy", Locale.US).apply {
-        timeZone = wibZone
-    }
-    return sdf.format(Date(nowMillis))
-}
-
-fun formatJamMasukWib(nowMillis: Long = System.currentTimeMillis()): String {
-    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
-    val sdf = SimpleDateFormat("HH.mm.ss 'WIB'", Locale.US).apply {
-        timeZone = wibZone
-    }
-    return sdf.format(Date(nowMillis))
-}
-
-fun formatWaktuMadingWib(nowMillis: Long = System.currentTimeMillis()): String {
-    val wibZone = TimeZone.getTimeZone("Asia/Jakarta")
-    val sdf = SimpleDateFormat("HH:mm:ss 'WIB'", Locale.US).apply {
-        timeZone = wibZone
-    }
-    return sdf.format(Date(nowMillis))
-}
-
-fun printAbsensiRekapHtml(
-    context: Context,
-    actor: RegisteredUser,
-    records: List<AbsensiItem>
-) {
-    val rowsHtml = records.mapIndexed { idx, item ->
-        """
-        <tr>
-            <td>${idx + 1}</td>
-            <td>${item.tanggal}</td>
-            <td>${item.jamMasuk.ifBlank { "-" }}</td>
-            <td>${item.siswaNama}</td>
-            <td>${item.kelas.ifBlank { "-" }}</td>
-            <td>${item.status.label}</td>
-        </tr>
-        """.trimIndent()
-    }.joinToString("\n")
-
-    val html = """
-        <!DOCTYPE html>
-        <html>
-        <head>
-            <meta charset="utf-8" />
-            <style>
-                body { font-family: sans-serif; padding: 16px; color: #181C20; }
-                h2 { margin: 0 0 4px 0; color: #0D5C9E; }
-                p { margin: 2px 0 12px 0; font-size: 12px; color: #444; }
-                table { width: 100%; border-collapse: collapse; font-size: 12px; }
-                th, td { border: 1px solid #C4C9D2; padding: 6px 8px; text-align: left; }
-                th { background-color: #EAF1F6; }
-            </style>
-        </head>
-        <body>
-            <h2>REKAP ABSENSI HARIAN — SDN PANCAWATI</h2>
-            <p>Dicetak oleh: ${actor.fullName} (${actor.role.label}) • Waktu: ${formatTanggalWib()} ${formatJamMasukWib()} • Total: ${records.size} data</p>
-            <table>
-                <thead>
-                    <tr>
-                        <th>No</th>
-                        <th>Tanggal</th>
-                        <th>Jam Masuk Pertama</th>
-                        <th>Nama</th>
-                        <th>Kelas / Unit</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    $rowsHtml
-                </tbody>
-            </table>
-        </body>
-        </html>
-    """.trimIndent()
-
-    val webView = WebView(context)
-    webView.webViewClient = object : WebViewClient() {
-        override fun onPageFinished(view: WebView?, url: String?) {
-            val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-            val jobName = "Rekap_Absensi_SDN_Pancawati_${currentAttendanceCycleKeyWib()}"
-            val adapter = view?.createPrintDocumentAdapter(jobName) ?: return
-            printManager?.print(jobName, adapter, PrintAttributes.Builder().build())
-        }
-    }
-    webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
-}
+private const val PREFS_NAME = "pancawati_sdn_prefs"
+private const val KEY_APPS_SCRIPT_URL = "apps_script_url"
+private const val KEY_PENDING_EMAIL_LINK = "pending_email_link"
 
 class MainActivity : ComponentActivity() {
+    private val auth by lazy { FirebaseAuth.getInstance() }
+    private val db by lazy { FirebaseFirestore.getInstance() }
 
-    private lateinit var auth: FirebaseAuth
-    private lateinit var db: FirebaseFirestore
-    private lateinit var credentialManager: CredentialManager
+    private var onGoogleIdTokenResult: ((String?, String?) -> Unit)? = null
 
-    private var pendingEmailLink by mutableStateOf<String?>(null)
-
-    companion object {
-        private const val PREFS_NAME = "pancawati_auth_prefs"
-        private const val KEY_EMAIL_FOR_LINK = "email_for_signin_link"
-        private const val KEY_APPS_SCRIPT_URL = "apps_script_web_app_url"
-        private const val AUTH_LINK_BASE_URL = "https://sdn-pancawati.firebaseapp.com/login"
-        private const val APPS_SCRIPT_SECRET = "PANCAWATI_SDN_REKAP_2026"
+    private val googleSignInLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val idToken = account?.idToken
+            if (!idToken.isNullOrBlank()) {
+                onGoogleIdTokenResult?.invoke(idToken, null)
+            } else {
+                onGoogleIdTokenResult?.invoke(null, "Token Google tidak ditemukan.")
+            }
+        } catch (e: Exception) {
+            onGoogleIdTokenResult?.invoke(null, e.message ?: "Login Google dibatalkan.")
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        FirebaseApp.initializeApp(this)
-        val appCheck = FirebaseAppCheck.getInstance()
-        if (BuildConfig.DEBUG) {
-            appCheck.installAppCheckProviderFactory(
-                DebugAppCheckProviderFactory.getInstance()
-            )
-        } else {
-            appCheck.installAppCheckProviderFactory(
-                PlayIntegrityAppCheckProviderFactory.getInstance()
-            )
-        }
-
-        auth = Firebase.auth
-        db = Firebase.firestore
-        credentialManager = CredentialManager.create(this)
-
-        extractEmailLinkFromIntent(intent)
+        val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val initialAppsScriptUrl = prefs.getString(KEY_APPS_SCRIPT_URL, "").orEmpty()
 
         setContent {
             PancawatiTheme(dynamicColor = false) {
-                var isLoading by remember { mutableStateOf(false) }
-                var errorMessage by remember { mutableStateOf<String?>(null) }
-                var infoMessage by remember { mutableStateOf<String?>(null) }
-                var statusMessage by remember { mutableStateOf<String?>(null) }
-                var appsScriptUrl by remember { mutableStateOf(getSavedAppsScriptUrl()) }
-
-                var currentUser by remember { mutableStateOf<RegisteredUser?>(null) }
-                var registeredUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
-                var directoryUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
-                var wargaPiketList by remember { mutableStateOf<List<WargaPiketItem>>(emptyList()) }
-                var eskulList by remember { mutableStateOf<List<EskulItem>>(emptyList()) }
-                var eskulPembinaList by remember { mutableStateOf<List<EskulPembinaItem>>(emptyList()) }
-                var eskulPesertaList by remember { mutableStateOf<List<EskulPesertaItem>>(emptyList()) }
-                var eskulDokumentasiList by remember { mutableStateOf<List<EskulDokumentasiItem>>(emptyList()) }
-                var madingList by remember { mutableStateOf<List<MadingItem>>(emptyList()) }
-                var pengumumanList by remember { mutableStateOf<List<PengumumanItem>>(emptyList()) }
-                var belajarDaringList by remember { mutableStateOf<List<BelajarDaringItem>>(emptyList()) }
-                var perpustakaanList by remember { mutableStateOf<List<PerpustakaanItem>>(emptyList()) }
-                var ulanganUanList by remember { mutableStateOf<List<UlanganUanItem>>(emptyList()) }
-                var absensiList by remember { mutableStateOf<List<AbsensiItem>>(emptyList()) }
-                var nilaiList by remember { mutableStateOf<List<NilaiItem>>(emptyList()) }
-                var bansosList by remember { mutableStateOf<List<BansosItem>>(emptyList()) }
-                var forumPosts by remember { mutableStateOf<List<ForumPostItem>>(emptyList()) }
-                var friendsList by remember { mutableStateOf<List<FriendItem>>(emptyList()) }
-                var incomingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
-                var outgoingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
-
-                fun clearSessionLists() {
-                    registeredUsers = emptyList()
-                    directoryUsers = emptyList()
-                    wargaPiketList = emptyList()
-                    eskulList = emptyList()
-                    eskulPembinaList = emptyList()
-                    eskulPesertaList = emptyList()
-                    eskulDokumentasiList = emptyList()
-                    madingList = emptyList()
-                    pengumumanList = emptyList()
-                    belajarDaringList = emptyList()
-                    perpustakaanList = emptyList()
-                    ulanganUanList = emptyList()
-                    absensiList = emptyList()
-                    nilaiList = emptyList()
-                    bansosList = emptyList()
-                    forumPosts = emptyList()
-                    friendsList = emptyList()
-                    incomingFriendRequests = emptyList()
-                    outgoingFriendRequests = emptyList()
-                }
-
-                suspend fun postRekapRow(
-                    scriptUrl: String,
-                    modul: String,
-                    actor: RegisteredUser,
-                    kelas: String,
-                    judulOrNama: String,
-                    detailOrStatus: String
-                ) = withContext(Dispatchers.IO) {
-                    val cleanUrl = scriptUrl.trim()
-                    require(cleanUrl.startsWith("https://")) {
-                        "URL Google Apps Script belum diisi atau tidak valid."
-                    }
-                    val body = JSONObject().apply {
-                        put("secretKey", APPS_SCRIPT_SECRET)
-                        put("modul", modul)
-                        put("actorName", actor.fullName)
-                        put("actorRole", actor.role.label)
-                        put("kelas", kelas)
-                        put("judulOrNama", judulOrNama)
-                        put("detailOrStatus", detailOrStatus)
-                    }.toString()
-
-                    val conn = (URL(cleanUrl).openConnection() as HttpURLConnection).apply {
-                        requestMethod = "POST"
-                        connectTimeout = 15000
-                        readTimeout = 15000
-                        doOutput = true
-                        setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-                    }
-                    try {
-                        OutputStreamWriter(conn.outputStream, Charsets.UTF_8).use { writer ->
-                            writer.write(body)
-                            writer.flush()
-                        }
-                        val code = conn.responseCode
-                        require(code in 200..299) { "Apps Script merespons HTTP $code" }
-                    } finally {
-                        conn.disconnect()
-                    }
-                }
-
-                fun parseRole(rawRole: String): UserRole {
-                    return UserRole.entries.firstOrNull {
-                        it.name.equals(rawRole.trim(), ignoreCase = true)
-                    } ?: UserRole.SISWA
-                }
-
-                fun parseAttendanceStatus(raw: String): AttendanceStatus {
-                    return AttendanceStatus.entries.firstOrNull {
-                        it.name.equals(raw.trim(), ignoreCase = true) ||
-                            it.label.equals(raw.trim(), ignoreCase = true)
-                    } ?: AttendanceStatus.HADIR
-                }
-
-                fun parseFriendStatus(raw: String): FriendRequestStatus {
-                    return FriendRequestStatus.entries.firstOrNull {
-                        it.name.equals(raw.trim(), ignoreCase = true)
-                    } ?: FriendRequestStatus.PENDING
-                }
-
-                fun getWebClientIdOrEmpty(): String {
-                    val resId = resources.getIdentifier(
-                        "default_web_client_id",
-                        "string",
-                        packageName
-                    )
-                    return if (resId != 0) getString(resId).trim() else ""
-                }
-
-                suspend fun loadAllSessionData(user: RegisteredUser?) {
-                    if (user == null || !user.isActive) {
-                        clearSessionLists()
-                        return
-                    }
-
-                    val piketSnap = db.collection("warga_piket").limit(100).get().await()
-                    wargaPiketList = piketSnap.documents.map { doc ->
-                        WargaPiketItem(
-                            id = doc.id,
-                            hari = doc.getString("hari").orEmpty().ifBlank { ESKUL_DAYS.first() },
-                            namaPetugas = doc.getString("namaPetugas").orEmpty(),
-                            kategoriJabatan = doc.getString("kategoriJabatan").orEmpty().ifBlank { "Siswa" },
-                            kelas = doc.getString("kelas").orEmpty(),
-                            jabatan = doc.getString("jabatan").orEmpty(),
-                            jamPiket = doc.getString("jamPiket").orEmpty(),
-                            areaPiket = doc.getString("areaPiket").orEmpty(),
-                            tugasPiket = doc.getString("tugasPiket").orEmpty(),
-                            targetUid = doc.getString("targetUid").orEmpty()
-                        )
-                    }
-
-                    val madingSnap = db.collection("mading")
-                        .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(100)
-                        .get()
-                        .await()
-                    madingList = madingSnap.documents.map { doc ->
-                        val created = doc.getLong("createdAt") ?: 0L
-                        val fallbackDate = if (created > 0L) formatTanggalWib(created) else formatTanggalWib()
-                        val fallbackTime = if (created > 0L) formatWaktuMadingWib(created) else formatWaktuMadingWib()
-                        MadingItem(
-                            id = doc.id,
-                            kategori = doc.getString("kategori").orEmpty().ifBlank { "Mading Kelas" },
-                            judul = doc.getString("judul").orEmpty(),
-                            karyaOleh = doc.getString("karyaOleh").orEmpty(),
-                            kelas = doc.getString("kelas").orEmpty(),
-                            isi = doc.getString("isi").orEmpty(),
-                            fotoBase64 = doc.getString("fotoBase64").orEmpty(),
-                            namaFileFoto = doc.getString("namaFileFoto").orEmpty(),
-                            authorUid = doc.getString("authorUid").orEmpty(),
-                            authorRole = doc.getString("authorRole").orEmpty(),
-                            tanggalLabel = doc.getString("tanggalLabel").orEmpty().ifBlank { fallbackDate },
-                            waktuLabel = doc.getString("waktuLabel").orEmpty().ifBlank { fallbackTime },
-                            createdAt = created
-                        )
-                    }
-
-                    val pembinaSnap = db.collection("eskul_pembina").limit(100).get().await()
-                    eskulPembinaList = pembinaSnap.documents.map { doc ->
-                        EskulPembinaItem(
-                            id = doc.id,
-                            pembinaNamaOrEmail = doc.getString("pembinaNamaOrEmail").orEmpty(),
-                            kategoriPembina = doc.getString("kategoriPembina").orEmpty().ifBlank { "Guru" },
-                            cabangEskul = doc.getString("cabangEskul").orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
-                            hari = doc.getString("hari").orEmpty().ifBlank { ESKUL_DAYS.first() },
-                            waktuWib = doc.getString("waktuWib").orEmpty().ifBlank { "14:00 WIB" },
-                            lokasi = doc.getString("lokasi").orEmpty(),
-                            isActiveAssigned = doc.getBoolean("isActiveAssigned") ?: true
-                        )
-                    }
-
-                    val pesertaSnap = db.collection("eskul_peserta").limit(200).get().await()
-                    eskulPesertaList = pesertaSnap.documents.map { doc ->
-                        EskulPesertaItem(
-                            id = doc.id,
-                            siswaUid = doc.getString("siswaUid").orEmpty(),
-                            namaSiswa = doc.getString("namaSiswa").orEmpty(),
-                            kelas = doc.getString("kelas").orEmpty().ifBlank { ESKUL_CLASSES.first() },
-                            cabangEskul = doc.getString("cabangEskul").orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() }
-                        )
-                    }
-
-                    val dokSnap = db.collection("eskul_dokumentasi")
-                        .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(60)
-                        .get()
-                        .await()
-                    eskulDokumentasiList = dokSnap.documents.map { doc ->
-                        EskulDokumentasiItem(
-                            id = doc.id,
-                            cabangEskul = doc.getString("cabangEskul").orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
-                            namaSiswaAtauKelompok = doc.getString("namaSiswaAtauKelompok").orEmpty(),
-                            fotoBase64 = doc.getString("fotoBase64").orEmpty(),
-                            namaFileFoto = doc.getString("namaFileFoto").orEmpty(),
-                            catatanKemajuan = doc.getString("catatanKemajuan").orEmpty(),
-                            authorName = doc.getString("authorName").orEmpty(),
-                            createdAt = doc.getLong("createdAt") ?: 0L
-                        )
-                    }
-
-                    val eskulSnap = db.collection("eskul").limit(30).get().await()
-                    eskulList = eskulSnap.documents.map { doc ->
-                        EskulItem(
-                            id = doc.id,
-                            namaEskul = doc.getString("namaEskul").orEmpty(),
-                            pembina = doc.getString("pembina").orEmpty(),
-                            jadwal = doc.getString("jadwal").orEmpty(),
-                            keterangan = doc.getString("keterangan").orEmpty()
-                        )
-                    }
-
-                    val pengumumanSnap = db.collection("pengumuman").limit(50).get().await()
-                    pengumumanList = pengumumanSnap.documents.map { doc ->
-                        PengumumanItem(
-                            id = doc.id,
-                            judul = doc.getString("judul").orEmpty(),
-                            isi = doc.getString("isi").orEmpty(),
-                            authorName = doc.getString("authorName").orEmpty(),
-                            authorRole = doc.getString("authorRole").orEmpty()
-                        )
-                    }
-
-                    val belajarSnap = db.collection("belajar_daring").limit(50).get().await()
-                    belajarDaringList = belajarSnap.documents.map { doc ->
-                        BelajarDaringItem(
-                            id = doc.id,
-                            kelas = doc.getString("kelas").orEmpty(),
-                            mapel = doc.getString("mapel").orEmpty(),
-                            judulMateri = doc.getString("judulMateri").orEmpty(),
-                            tautanAtauTugas = doc.getString("tautanAtauTugas").orEmpty(),
-                            guruNama = doc.getString("guruNama").orEmpty()
-                        )
-                    }
-
-                    val perpusSnap = db.collection("perpustakaan").limit(50).get().await()
-                    perpustakaanList = perpusSnap.documents.map { doc ->
-                        PerpustakaanItem(
-                            id = doc.id,
-                            kodeBuku = doc.getString("kodeBuku").orEmpty(),
-                            judulBuku = doc.getString("judulBuku").orEmpty(),
-                            penulis = doc.getString("penulis").orEmpty(),
-                            kategori = doc.getString("kategori").orEmpty(),
-                            statusTersedia = doc.getString("statusTersedia").orEmpty().ifBlank { "Tersedia" }
-                        )
-                    }
-
-                    val ujianSnap = db.collection("ulangan_uan").limit(50).get().await()
-                    ulanganUanList = ujianSnap.documents.map { doc ->
-                        UlanganUanItem(
-                            id = doc.id,
-                            kelas = doc.getString("kelas").orEmpty(),
-                            mapel = doc.getString("mapel").orEmpty(),
-                            jenisUjian = doc.getString("jenisUjian").orEmpty(),
-                            tanggalWaktu = doc.getString("tanggalWaktu").orEmpty(),
-                            tautanAtauRuang = doc.getString("tautanAtauRuang").orEmpty()
-                        )
-                    }
-
-                    val absensiSnap = db.collection("absensi").limit(150).get().await()
-                    absensiList = absensiSnap.documents.map { doc ->
-                        AbsensiItem(
-                            id = doc.id,
-                            tanggal = doc.getString("tanggal").orEmpty(),
-                            jamMasuk = doc.getString("jamMasuk").orEmpty(),
-                            cycleKey = doc.getString("cycleKey").orEmpty(),
-                            kelas = doc.getString("kelas").orEmpty(),
-                            siswaId = doc.getString("siswaId").orEmpty(),
-                            siswaNama = doc.getString("siswaNama").orEmpty(),
-                            status = parseAttendanceStatus(doc.getString("status").orEmpty())
-                        )
-                    }
-
-                    val nilaiSnap = db.collection("nilai").limit(100).get().await()
-                    nilaiList = nilaiSnap.documents.map { doc ->
-                        NilaiItem(
-                            id = doc.id,
-                            kelas = doc.getString("kelas").orEmpty(),
-                            mapel = doc.getString("mapel").orEmpty(),
-                            siswaId = doc.getString("siswaId").orEmpty(),
-                            siswaNama = doc.getString("siswaNama").orEmpty(),
-                            jenisPenilaian = doc.getString("jenisPenilaian").orEmpty(),
-                            skor = doc.getDouble("skor") ?: 0.0
-                        )
-                    }
-
-                    val bansosSnap = db.collection("bansos").limit(100).get().await()
-                    bansosList = bansosSnap.documents.map { doc ->
-                        BansosItem(
-                            id = doc.id,
-                            program = doc.getString("program").orEmpty(),
-                            siswaId = doc.getString("siswaId").orEmpty(),
-                            siswaNama = doc.getString("siswaNama").orEmpty(),
-                            kelas = doc.getString("kelas").orEmpty(),
-                            statusPenyaluran = doc.getString("statusPenyaluran").orEmpty(),
-                            catatan = doc.getString("catatan").orEmpty()
-                        )
-                    }
-
-                    val forumSnap = db.collection("forum_posts")
-                        .orderBy("createdAt", Query.Direction.DESCENDING)
-                        .limit(50)
-                        .get()
-                        .await()
-                    forumPosts = forumSnap.documents.map { doc ->
-                        val repliesSnap = doc.reference.collection("replies")
-                            .orderBy("createdAt", Query.Direction.ASCENDING)
-                            .get()
-                            .await()
-                        val replies = repliesSnap.documents.map { rDoc ->
-                            ForumReplyItem(
-                                id = rDoc.id,
-                                postId = doc.id,
-                                content = rDoc.getString("content").orEmpty(),
-                                authorUid = rDoc.getString("authorUid").orEmpty(),
-                                authorName = rDoc.getString("authorName").orEmpty(),
-                                authorRole = rDoc.getString("authorRole").orEmpty(),
-                                createdAt = rDoc.getLong("createdAt") ?: 0L
-                            )
-                        }
-                        ForumPostItem(
-                            id = doc.id,
-                            title = doc.getString("title").orEmpty(),
-                            content = doc.getString("content").orEmpty(),
-                            category = doc.getString("category").orEmpty().ifBlank { "Umum" },
-                            authorUid = doc.getString("authorUid").orEmpty(),
-                            authorName = doc.getString("authorName").orEmpty(),
-                            authorRole = doc.getString("authorRole").orEmpty(),
-                            authorKelas = doc.getString("authorKelas").orEmpty(),
-                            createdAt = doc.getLong("createdAt") ?: 0L,
-                            replies = replies
-                        )
-                    }
-
-                    val friendsSnap = db.collection("friends").document(user.uid).collection("list").get().await()
-                    friendsList = friendsSnap.documents.map { doc ->
-                        FriendItem(
-                            uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
-                            fullName = doc.getString("fullName").orEmpty(),
-                            username = doc.getString("username").orEmpty(),
-                            email = doc.getString("email").orEmpty(),
-                            role = parseRole(doc.getString("role").orEmpty()),
-                            kelas = doc.getString("kelas").orEmpty(),
-                            since = doc.getLong("since") ?: 0L
-                        )
-                    }
-
-                    val inReqSnap = db.collection("friend_requests")
-                        .whereEqualTo("toUid", user.uid)
-                        .get()
-                        .await()
-                    incomingFriendRequests = inReqSnap.documents.mapNotNull { doc ->
-                        val st = parseFriendStatus(doc.getString("status").orEmpty())
-                        if (st != FriendRequestStatus.PENDING) null
-                        else FriendRequestItem(
-                            id = doc.id,
-                            fromUid = doc.getString("fromUid").orEmpty(),
-                            fromName = doc.getString("fromName").orEmpty(),
-                            fromUsername = doc.getString("fromUsername").orEmpty(),
-                            fromKelas = doc.getString("fromKelas").orEmpty(),
-                            fromRole = parseRole(doc.getString("fromRole").orEmpty()),
-                            toUid = doc.getString("toUid").orEmpty(),
-                            toName = doc.getString("toName").orEmpty(),
-                            toUsername = doc.getString("toUsername").orEmpty(),
-                            status = st,
-                            createdAt = doc.getLong("createdAt") ?: 0L
-                        )
-                    }
-
-                    val outReqSnap = db.collection("friend_requests")
-                        .whereEqualTo("fromUid", user.uid)
-                        .get()
-                        .await()
-                    outgoingFriendRequests = outReqSnap.documents.mapNotNull { doc ->
-                        val st = parseFriendStatus(doc.getString("status").orEmpty())
-                        if (st != FriendRequestStatus.PENDING) null
-                        else FriendRequestItem(
-                            id = doc.id,
-                            fromUid = doc.getString("fromUid").orEmpty(),
-                            fromName = doc.getString("fromName").orEmpty(),
-                            fromUsername = doc.getString("fromUsername").orEmpty(),
-                            fromKelas = doc.getString("fromKelas").orEmpty(),
-                            fromRole = parseRole(doc.getString("fromRole").orEmpty()),
-                            toUid = doc.getString("toUid").orEmpty(),
-                            toName = doc.getString("toName").orEmpty(),
-                            toUsername = doc.getString("toUsername").orEmpty(),
-                            status = st,
-                            createdAt = doc.getLong("createdAt") ?: 0L
-                        )
-                    }
-
-                    val allUsersSnap = db.collection("users").limit(100).get().await()
-                    val parsedUsers = allUsersSnap.documents.map { doc ->
-                        RegisteredUser(
-                            uid = doc.getString("uid").orEmpty().ifBlank { doc.id },
-                            fullName = doc.getString("fullName").orEmpty(),
-                            username = doc.getString("username").orEmpty(),
-                            email = doc.getString("email").orEmpty(),
-                            role = parseRole(doc.getString("role").orEmpty()),
-                            kelas = doc.getString("kelas").orEmpty(),
-                            isActive = doc.getBoolean("isActive") ?: true
-                        )
-                    }
-                    directoryUsers = parsedUsers
-                    registeredUsers = if (user.role == UserRole.ADMIN_UTAMA) parsedUsers else emptyList()
-                }
-
-                suspend fun resolveExistingFirestoreUser(
-                    uid: String,
-                    fallbackEmail: String,
-                    fallbackName: String
-                ): RegisteredUser? {
-                    val docRef = db.collection("users").document(uid)
-                    val snap = docRef.get().await()
-                    if (!snap.exists()) {
-                        return null
-                    }
-                    val cleanEmail = snap.getString("email").orEmpty().ifBlank { fallbackEmail.trim().lowercase() }
-                    val cleanUsername = snap.getString("username").orEmpty().ifBlank { cleanEmail.substringBefore("@") }
-                    val cleanFullName = snap.getString("fullName").orEmpty().ifBlank {
-                        fallbackName.ifBlank { cleanUsername }
-                    }
-                    return RegisteredUser(
-                        uid = uid,
-                        fullName = cleanFullName,
-                        username = cleanUsername,
-                        email = cleanEmail,
-                        role = parseRole(snap.getString("role").orEmpty()),
-                        kelas = snap.getString("kelas").orEmpty(),
-                        isActive = snap.getBoolean("isActive") ?: true
-                    )
-                }
-
-                LaunchedEffect(pendingEmailLink) {
-                    val emailLink = pendingEmailLink ?: return@LaunchedEffect
-                    isLoading = true
-                    errorMessage = null
-                    try {
-                        val savedEmail = getSavedEmailForLink().orEmpty().trim().lowercase()
-                        if (savedEmail.isBlank()) {
-                            errorMessage = "Email untuk verifikasi link tidak ditemukan di perangkat ini. Kirim ulang Email Link dari layar login."
-                        } else {
-                            val signInResult = auth.signInWithEmailLink(savedEmail, emailLink).await()
-                            clearSavedEmailForLink()
-                            val fbUser = signInResult.user
-                            val uid = fbUser?.uid.orEmpty()
-                            val email = fbUser?.email.orEmpty().ifBlank { savedEmail }
-                            val profile = resolveExistingFirestoreUser(uid, email, fbUser?.displayName.orEmpty())
-                            if (profile == null) {
-                                auth.signOut()
-                                errorMessage = "Profil pengguna belum terdaftar di database sekolah."
-                            } else if (!profile.isActive) {
-                                auth.signOut()
-                                errorMessage = "Akun Anda sedang dinonaktifkan."
-                            } else {
-                                currentUser = profile
-                                infoMessage = null
-                                loadAllSessionData(profile)
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    PancawatiRoot(
+                        auth = auth,
+                        db = db,
+                        initialAppsScriptUrl = initialAppsScriptUrl,
+                        onSaveAppsScriptUrlToPrefs = { url ->
+                            prefs.edit().putString(KEY_APPS_SCRIPT_URL, url).apply()
+                        },
+                        onSavePendingEmailLink = { email ->
+                            prefs.edit().putString(KEY_PENDING_EMAIL_LINK, email).apply()
+                        },
+                        onGetPendingEmailLink = {
+                            prefs.getString(KEY_PENDING_EMAIL_LINK, "").orEmpty()
+                        },
+                        onLaunchGoogleSignIn = { callback ->
+                            onGoogleIdTokenResult = callback
+                            val webClientId = getString(R.string.default_web_client_id)
+                            val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                                .requestIdToken(webClientId)
+                                .requestEmail()
+                                .build()
+                            val client = GoogleSignIn.getClient(this, gso)
+                            client.signOut().addOnCompleteListener {
+                                googleSignInLauncher.launch(client.signInIntent)
                             }
-                        }
-                    } catch (e: Exception) {
-                        errorMessage = e.localizedMessage ?: "Gagal masuk melalui Email Link."
-                    } finally {
-                        pendingEmailLink = null
-                        isLoading = false
-                    }
-                }
-
-                LaunchedEffect(Unit) {
-                    val firebaseUser = auth.currentUser ?: return@LaunchedEffect
-                    try {
-                        val loaded = resolveExistingFirestoreUser(
-                            uid = firebaseUser.uid,
-                            fallbackEmail = firebaseUser.email.orEmpty(),
-                            fallbackName = firebaseUser.displayName.orEmpty()
-                        )
-                        if (loaded != null && loaded.isActive) {
-                            currentUser = loaded
-                            loadAllSessionData(loaded)
-                        } else {
-                            auth.signOut()
-                            if (loaded != null && !loaded.isActive) {
-                                errorMessage = "Akun sedang dinonaktifkan."
-                            }
-                        }
-                    } catch (e: Exception) {
-                        errorMessage = e.localizedMessage ?: "Gagal memuat sesi."
-                    }
-                }
-
-                Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    ) {
-                        if (currentUser == null) {
-                            LoginScreen(
-                                isLoading = isLoading,
-                                errorMessage = errorMessage,
-                                infoMessage = infoMessage,
-                                onLoginSubmit = { identifier: String, rawPassword: String ->
-                                    lifecycleScope.launch {
-                                        isLoading = true
-                                        errorMessage = null
-                                        infoMessage = null
-                                        statusMessage = null
-                                        try {
-                                            val cleanId = identifier.trim()
-                                            if (cleanId.isBlank() || rawPassword.isBlank()) {
-                                                errorMessage = "Username/email dan password wajib diisi."
-                                            } else {
-                                                val emailToUse = if (cleanId.contains("@")) {
-                                                    cleanId.lowercase()
-                                                } else {
-                                                    val lowerUsername = cleanId.lowercase()
-                                                    val snap = db.collection("users")
-                                                        .whereEqualTo("username", lowerUsername)
-                                                        .limit(1)
-                                                        .get()
-                                                        .await()
-                                                    val matchedDoc = snap.documents.firstOrNull()
-                                                        ?: db.collection("users")
-                                                            .whereEqualTo("username", cleanId)
-                                                            .limit(1)
-                                                            .get()
-                                                            .await()
-                                                            .documents
-                                                            .firstOrNull()
-                                                    matchedDoc?.getString("email").orEmpty().trim().lowercase()
-                                                }
-
-                                                if (emailToUse.isBlank()) {
-                                                    errorMessage = "Username atau email tidak ditemukan di Firestore."
-                                                } else {
-                                                    val authResult = auth.signInWithEmailAndPassword(
-                                                        emailToUse,
-                                                        rawPassword
-                                                    ).await()
-                                                    val uid = authResult.user?.uid.orEmpty()
-                                                    val signedInUser = resolveExistingFirestoreUser(
-                                                        uid = uid,
-                                                        fallbackEmail = emailToUse,
-                                                        fallbackName = authResult.user?.displayName.orEmpty()
-                                                    )
-
-                                                    if (signedInUser == null) {
-                                                        auth.signOut()
-                                                        errorMessage = "Data profil akun belum ditemukan di koleksi users Firestore."
-                                                    } else if (!signedInUser.isActive) {
-                                                        auth.signOut()
-                                                        errorMessage = "Akun Anda sedang dinonaktifkan."
-                                                    } else {
-                                                        currentUser = signedInUser
-                                                        loadAllSessionData(signedInUser)
-                                                    }
-                                                }
-                                            }
-                                        } catch (e: Exception) {
-                                            errorMessage = e.localizedMessage ?: "Gagal masuk."
-                                        } finally {
-                                            isLoading = false
-                                        }
-                                    }
-                                },
-                                onGoogleLoginClick = {
-                                    lifecycleScope.launch {
-                                        isLoading = true
-                                        errorMessage = null
-                                        infoMessage = null
-                                        statusMessage = null
-                                        try {
-                                            val webClientId = getWebClientIdOrEmpty()
-                                            if (webClientId.isBlank()) {
-                                                errorMessage = "Konfigurasi Google Sign-In belum lengkap (Web Client ID tidak ditemukan)."
-                                            } else {
-                                                val googleIdOption = GetGoogleIdOption.Builder()
-                                                    .setFilterByAuthorizedAccounts(false)
-                                                    .setServerClientId(webClientId)
-                                                    .setAutoSelectEnabled(false)
-                                                    .build()
-
-                                                val request = GetCredentialRequest.Builder()
-                                                    .addCredentialOption(googleIdOption)
-                                                    .build()
-
-                                                val result = credentialManager.getCredential(
-                                                    request = request,
-                                                    context = this@MainActivity
-                                                )
-                                                val googleIdTokenCredential =
-                                                    GoogleIdTokenCredential.createFrom(result.credential.data)
-                                                val firebaseCredential =
-                                                    GoogleAuthProvider.getCredential(
-                                                        googleIdTokenCredential.idToken,
-                                                        null
-                                                    )
-
-                                                val authResult = auth.signInWithCredential(firebaseCredential).await()
-                                                val fbUser = authResult.user
-                                                val uid = fbUser?.uid.orEmpty()
-                                                val email = googleIdTokenCredential.id.ifBlank { fbUser?.email.orEmpty() }
-                                                val displayName = googleIdTokenCredential.displayName
-                                                    .orEmpty()
-                                                    .ifBlank { fbUser?.displayName.orEmpty() }
-
-                                                val signedInUser = resolveExistingFirestoreUser(
-                                                    uid = uid,
-                                                    fallbackEmail = email,
-                                                    fallbackName = displayName
-                                                )
-
-                                                if (signedInUser == null) {
-                                                    auth.signOut()
-                                                    errorMessage = "Akun Google belum terdaftar pada data warga sekolah di Firestore."
-                                                } else if (!signedInUser.isActive) {
-                                                    auth.signOut()
-                                                    errorMessage = "Akun Google Anda sedang dinonaktifkan."
-                                                } else {
-                                                    currentUser = signedInUser
-                                                    loadAllSessionData(signedInUser)
-                                                }
-                                            }
-                                        } catch (e: GetCredentialException) {
-                                            val rawMsg = e.localizedMessage.orEmpty()
-                                            errorMessage = if (rawMsg.contains("No credentials available", ignoreCase = true)) {
-                                                "Tidak ada akun Google tersedia di perangkat/emulator ini. Gunakan login Username/Email & Password atau Email Link."
-                                            } else {
-                                                rawMsg.ifBlank { "Login Google dibatalkan atau gagal." }
-                                            }
-                                        } catch (e: Exception) {
-                                            errorMessage = e.localizedMessage ?: "Gagal masuk dengan Google."
-                                        } finally {
-                                            isLoading = false
-                                        }
-                                    }
-                                },
-                                onSendEmailLinkClick = { emailInput: String ->
-                                    lifecycleScope.launch {
-                                        isLoading = true
-                                        errorMessage = null
-                                        infoMessage = null
-                                        try {
-                                            val cleanEmail = emailInput.trim().lowercase()
-                                            if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-                                                errorMessage = "Masukkan alamat email yang valid."
-                                            } else {
-                                                val actionCodeSettings = ActionCodeSettings.newBuilder()
-                                                    .setUrl("$AUTH_LINK_BASE_URL?email=$cleanEmail")
-                                                    .setHandleCodeInApp(true)
-                                                    .setAndroidPackageName(packageName, true, null)
-                                                    .build()
-
-                                                auth.sendSignInLinkToEmail(cleanEmail, actionCodeSettings).await()
-                                                saveEmailForLink(cleanEmail)
-                                                infoMessage = "Tautan masuk telah dikirim ke $cleanEmail. Cek kotak masuk atau folder Spam lalu buka tautan tersebut."
-                                            }
-                                        } catch (e: Exception) {
-                                            errorMessage = e.localizedMessage ?: "Gagal mengirim Email Link."
-                                        } finally {
-                                            isLoading = false
-                                        }
-                                    }
-                                },
-                                onStudentRegisterSubmit = { fullName: String, username: String, email: String, password: String, kelas: String ->
-                                    lifecycleScope.launch {
-                                        isLoading = true
-                                        errorMessage = null
-                                        infoMessage = null
-                                        try {
-                                            val cleanName = fullName.trim()
-                                            val cleanUsername = username.trim().lowercase()
-                                            val cleanEmail = email.trim().lowercase()
-                                            val cleanKelas = kelas.trim()
-
-                                            if (cleanName.isBlank() || cleanUsername.isBlank() ||
-                                                cleanEmail.isBlank() || password.length < 6 || cleanKelas.isBlank()
-                                            ) {
-                                                errorMessage = "Lengkapi semua data siswa (password minimal 6 karakter)."
-                                            } else {
-                                                val existingUsername = db.collection("users")
-                                                    .whereEqualTo("username", cleanUsername)
-                                                    .limit(1)
-                                                    .get()
-                                                    .await()
-                                                if (!existingUsername.isEmpty) {
-                                                    errorMessage = "Username sudah digunakan, pilih username lain."
-                                                } else {
-                                                    val created = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-                                                    val uid = created.user?.uid.orEmpty()
-                                                    val newStudent = RegisteredUser(
-                                                        uid = uid,
-                                                        fullName = cleanName,
-                                                        username = cleanUsername,
-                                                        email = cleanEmail,
-                                                        role = UserRole.SISWA,
-                                                        kelas = cleanKelas,
-                                                        isActive = true
-                                                    )
-
-                                                    db.collection("users").document(uid).set(
-                                                        mapOf(
-                                                            "uid" to newStudent.uid,
-                                                            "fullName" to newStudent.fullName,
-                                                            "username" to newStudent.username,
-                                                            "email" to newStudent.email,
-                                                            "role" to newStudent.role.name,
-                                                            "kelas" to newStudent.kelas,
-                                                            "isActive" to true
-                                                        )
-                                                    ).await()
-
-                                                    currentUser = newStudent
-                                                    statusMessage = "Pendaftaran siswa berhasil."
-                                                    loadAllSessionData(newStudent)
-                                                }
-                                            }
-                                        } catch (e: Exception) {
-                                            errorMessage = e.localizedMessage ?: "Gagal mendaftar siswa."
-                                        } finally {
-                                            isLoading = false
-                                        }
-                                    }
-                                }
-                            )
-                        } else {
-                            val activeUser = currentUser!!
-                            MainAppScreen(
-                                currentUser = activeUser,
-                                registeredUsers = registeredUsers,
-                                directoryUsers = directoryUsers,
-                                wargaPiketList = wargaPiketList,
-                                eskulList = eskulList,
-                                eskulPembinaList = eskulPembinaList,
-                                eskulPesertaList = eskulPesertaList,
-                                eskulDokumentasiList = eskulDokumentasiList,
-                                madingList = madingList,
-                                pengumumanList = pengumumanList,
-                                belajarDaringList = belajarDaringList,
-                                perpustakaanList = perpustakaanList,
-                                ulanganUanList = ulanganUanList,
-                                absensiList = absensiList,
-                                nilaiList = nilaiList,
-                                bansosList = bansosList,
-                                forumPosts = forumPosts,
-                                friendsList = friendsList,
-                                incomingFriendRequests = incomingFriendRequests,
-                                outgoingFriendRequests = outgoingFriendRequests,
-                                appsScriptUrl = appsScriptUrl,
-                                statusMessage = statusMessage,
-                                onSaveAppsScriptUrl = { newUrl: String ->
-                                    val clean = newUrl.trim()
-                                    saveAppsScriptUrl(clean)
-                                    appsScriptUrl = clean
-                                    statusMessage = "URL Google Apps Script tersimpan."
-                                },
-                                onExportModuleToSheet = { modul: String, rows: List<Pair<String, String>> ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (rows.isEmpty()) {
-                                                statusMessage = "Tidak ada data $modul untuk direkap."
-                                            } else {
-                                                rows.forEach { pair: Pair<String, String> ->
-                                                    postRekapRow(
-                                                        scriptUrl = appsScriptUrl,
-                                                        modul = modul,
-                                                        actor = activeUser,
-                                                        kelas = activeUser.kelas,
-                                                        judulOrNama = pair.first,
-                                                        detailOrStatus = pair.second
-                                                    )
-                                                }
-                                                statusMessage = "Rekap $modul (${rows.size} baris) terkirim ke Spreadsheet."
-                                            }
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal merekap ke Spreadsheet."
-                                        }
-                                    }
-                                },
-                                onRegisterUser = { fullName: String, username: String, email: String, password: String, role: UserRole, kelas: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val cleanName = fullName.trim()
-                                            val cleanUsername = username.trim().lowercase()
-                                            val cleanEmail = email.trim().lowercase()
-                                            if (cleanName.isBlank() || cleanUsername.isBlank() ||
-                                                cleanEmail.isBlank() || password.length < 6
-                                            ) {
-                                                statusMessage = "Data pendaftaran pengguna belum lengkap."
-                                            } else {
-                                                val created = auth.createUserWithEmailAndPassword(cleanEmail, password).await()
-                                                val uid = created.user?.uid.orEmpty()
-                                                db.collection("users").document(uid).set(
-                                                    mapOf(
-                                                        "uid" to uid,
-                                                        "fullName" to cleanName,
-                                                        "username" to cleanUsername,
-                                                        "email" to cleanEmail,
-                                                        "role" to role.name,
-                                                        "kelas" to kelas.trim(),
-                                                        "isActive" to true
-                                                    )
-                                                ).await()
-                                                statusMessage = "Akun $cleanName berhasil didaftarkan."
-                                                loadAllSessionData(activeUser)
-                                            }
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal mendaftarkan pengguna."
-                                        }
-                                    }
-                                },
-                                onToggleActive = { target: RegisteredUser ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("users").document(target.uid)
-                                                .update("isActive", !target.isActive)
-                                                .await()
-                                            statusMessage = "Status ${target.fullName} diperbarui."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal mengubah status."
-                                        }
-                                    }
-                                },
-                                onUpdateSelfProfile = { newName: String, newKelas: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val cleanName = newName.trim()
-                                            val cleanKelas = newKelas.trim()
-                                            if (cleanName.isBlank()) {
-                                                statusMessage = "Nama lengkap tidak boleh kosong."
-                                            } else {
-                                                db.collection("users").document(activeUser.uid)
-                                                    .update(mapOf("fullName" to cleanName, "kelas" to cleanKelas))
-                                                    .await()
-                                                val updated = activeUser.copy(fullName = cleanName, kelas = cleanKelas)
-                                                currentUser = updated
-                                                statusMessage = "Profil berhasil diperbarui."
-                                                loadAllSessionData(updated)
-                                            }
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal memperbarui profil."
-                                        }
-                                    }
-                                },
-                                onSaveWargaPiket = { existingId: String?, hariVal: String, namaVal: String, kategoriVal: String, kelasVal: String, jabatanVal: String, jamPiketVal: String, areaPiketVal: String, tugasVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (namaVal.isBlank()) {
-                                                statusMessage = "Nama petugas wajib diisi."
-                                                return@launch
-                                            }
-                                            val finalKelas = if (activeUser.role == UserRole.WALI_KELAS) {
-                                                activeUser.kelas.ifBlank { kelasVal.trim() }
-                                            } else {
-                                                kelasVal.trim()
-                                            }
-                                            val payload = mapOf(
-                                                "hari" to hariVal.trim(),
-                                                "namaPetugas" to namaVal.trim(),
-                                                "kategoriJabatan" to kategoriVal.trim(),
-                                                "kelas" to finalKelas,
-                                                "jabatan" to jabatanVal.trim(),
-                                                "jamPiket" to jamPiketVal.trim(),
-                                                "areaPiket" to areaPiketVal.trim(),
-                                                "tugasPiket" to tugasVal.trim(),
-                                                "targetUid" to activeUser.uid,
-                                                "updatedAt" to System.currentTimeMillis()
-                                            )
-                                            if (existingId.isNullOrBlank()) {
-                                                db.collection("warga_piket").add(payload).await()
-                                            } else {
-                                                db.collection("warga_piket").document(existingId).set(payload).await()
-                                            }
-                                            statusMessage = "Jadwal Warga & Piket tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan jadwal piket."
-                                        }
-                                    }
-                                },
-                                onDeleteWargaPiket = { item: WargaPiketItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("warga_piket").document(item.id).delete().await()
-                                            statusMessage = "Data piket ${item.namaPetugas} dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data piket."
-                                        }
-                                    }
-                                },
-                                onSyncAbsensiAndPiket = { targets: List<PiketSyncTarget>, st: AttendanceStatus ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val now = System.currentTimeMillis()
-                                            val tgl = formatTanggalWib(now)
-                                            val jam = formatJamMasukWib(now)
-                                            val cycle = currentAttendanceCycleKeyWib(now)
-                                            targets.forEach { t ->
-                                                db.collection("absensi").add(
-                                                    mapOf(
-                                                        "tanggal" to tgl,
-                                                        "jamMasuk" to jam,
-                                                        "cycleKey" to cycle,
-                                                        "kelas" to t.kelas,
-                                                        "siswaId" to t.targetUid,
-                                                        "siswaNama" to t.namaPetugas,
-                                                        "status" to st.name,
-                                                        "createdAt" to now
-                                                    )
-                                                ).await()
-                                            }
-                                            statusMessage = "Sinkronisasi ${targets.size} petugas piket ke absensi berhasil."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyinkronkan absensi piket."
-                                        }
-                                    }
-                                },
-                                onSaveEskulPembina = { existingId: String?, pembinaVal: String, kategoriVal: String, cabangVal: String, hariVal: String, waktuVal: String, lokasiVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val isAdminOrKepsek = activeUser.role in listOf(
-                                                UserRole.ADMIN_UTAMA,
-                                                UserRole.KEPALA_SEKOLAH
-                                            )
-                                            if (!isAdminOrKepsek) {
-                                                statusMessage = "Hanya Admin Utama dan Kepala Sekolah yang dapat menetapkan pembina eskul."
-                                                return@launch
-                                            }
-                                            if (pembinaVal.isBlank() || cabangVal.isBlank() || hariVal.isBlank()) {
-                                                statusMessage = "Nama/email pembina, cabang eskul, dan hari wajib diisi."
-                                                return@launch
-                                            }
-                                            val cleanWaktu = waktuVal.trim().ifBlank { "14:00 WIB" }
-                                            val payload = mapOf(
-                                                "pembinaNamaOrEmail" to pembinaVal.trim(),
-                                                "kategoriPembina" to kategoriVal.trim().ifBlank { "Guru" },
-                                                "cabangEskul" to cabangVal.trim(),
-                                                "hari" to hariVal.trim(),
-                                                "waktuWib" to cleanWaktu,
-                                                "lokasi" to lokasiVal.trim(),
-                                                "isActiveAssigned" to true,
-                                                "updatedAt" to System.currentTimeMillis()
-                                            )
-                                            if (existingId.isNullOrBlank()) {
-                                                db.collection("eskul_pembina").add(payload).await()
-                                            } else {
-                                                db.collection("eskul_pembina").document(existingId).set(payload).await()
-                                            }
-                                            statusMessage = "Pembina eskul ${pembinaVal.trim()} ditetapkan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menetapkan pembina eskul."
-                                        }
-                                    }
-                                },
-                                onDeleteEskulPembina = { item: EskulPembinaItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("eskul_pembina").document(item.id).delete().await()
-                                            statusMessage = "Cabang eskul ${item.cabangEskul} dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus data eskul."
-                                        }
-                                    }
-                                },
-                                onSaveEskulPeserta = { existingId: String?, namaSiswaVal: String, kelasVal: String, cabangVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val isSiswa = activeUser.role == UserRole.SISWA
-                                            val finalNama = if (isSiswa) activeUser.fullName else namaSiswaVal.trim()
-                                            val finalKelas = if (isSiswa) activeUser.kelas.ifBlank { ESKUL_CLASSES.first() } else kelasVal.trim()
-                                            if (finalNama.isBlank()) {
-                                                statusMessage = "Nama peserta wajib diisi."
-                                                return@launch
-                                            }
-                                            val payload = mapOf(
-                                                "siswaUid" to if (isSiswa) activeUser.uid else "",
-                                                "namaSiswa" to finalNama,
-                                                "kelas" to finalKelas,
-                                                "cabangEskul" to cabangVal.trim(),
-                                                "updatedAt" to System.currentTimeMillis()
-                                            )
-                                            if (existingId.isNullOrBlank()) {
-                                                db.collection("eskul_peserta").add(payload).await()
-                                            } else {
-                                                db.collection("eskul_peserta").document(existingId).set(payload).await()
-                                            }
-                                            statusMessage = "Peserta eskul $finalNama tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan peserta eskul."
-                                        }
-                                    }
-                                },
-                                onDeleteEskulPeserta = { peserta: EskulPesertaItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("eskul_peserta").document(peserta.id).delete().await()
-                                            statusMessage = "Peserta ${peserta.namaSiswa} dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus peserta eskul."
-                                        }
-                                    }
-                                },
-                                onSaveEskulDokumentasi = { cabangVal: String, namaKelompokVal: String, fotoBase64Val: String, namaFileVal: String, catatanVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (catatanVal.isBlank()) {
-                                                statusMessage = "Catatan kegiatan wajib diisi."
-                                                return@launch
-                                            }
-                                            db.collection("eskul_dokumentasi").add(
-                                                mapOf(
-                                                    "cabangEskul" to cabangVal.trim(),
-                                                    "namaSiswaAtauKelompok" to namaKelompokVal.trim(),
-                                                    "fotoBase64" to fotoBase64Val,
-                                                    "namaFileFoto" to namaFileVal.trim(),
-                                                    "catatanKemajuan" to catatanVal.trim(),
-                                                    "authorUid" to activeUser.uid,
-                                                    "authorName" to activeUser.fullName,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Dokumentasi eskul tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan dokumentasi eskul."
-                                        }
-                                    }
-                                },
-                                onSaveMading = { existingId: String?, kategoriVal: String, judulVal: String, namaVal: String, kelasVal: String, isiVal: String, fotoBase64Val: String, namaFileFotoVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (judulVal.isBlank()) {
-                                                statusMessage = "Judul kegiatan wajib diisi."
-                                                return@launch
-                                            }
-                                            val isMadingSekolah = kategoriVal.equals("Mading Sekolah", ignoreCase = true)
-                                            if (isMadingSekolah && activeUser.role == UserRole.SISWA) {
-                                                statusMessage = "Siswa hanya dapat melihat Mading Sekolah."
-                                                return@launch
-                                            }
-                                            val now = System.currentTimeMillis()
-                                            val tanggalNow = formatTanggalWib(now)
-                                            val waktuNow = formatWaktuMadingWib(now)
-                                            val finalNama = when {
-                                                isMadingSekolah && activeUser.role != UserRole.ADMIN_UTAMA -> activeUser.fullName
-                                                !isMadingSekolah && activeUser.role == UserRole.SISWA -> activeUser.fullName
-                                                else -> namaVal.trim().ifBlank { activeUser.fullName }
-                                            }
-                                            val finalKelas = when {
-                                                isMadingSekolah -> ""
-                                                activeUser.role == UserRole.SISWA || activeUser.role == UserRole.WALI_KELAS -> {
-                                                    activeUser.kelas.ifBlank { kelasVal.trim() }
-                                                }
-                                                else -> kelasVal.trim()
-                                            }
-                                            val payload = mapOf(
-                                                "kategori" to if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas",
-                                                "judul" to judulVal.trim(),
-                                                "karyaOleh" to finalNama,
-                                                "kelas" to finalKelas,
-                                                "isi" to isiVal.trim(),
-                                                "fotoBase64" to fotoBase64Val,
-                                                "namaFileFoto" to namaFileFotoVal.trim(),
-                                                "authorUid" to activeUser.uid,
-                                                "authorRole" to activeUser.role.name,
-                                                "tanggalLabel" to tanggalNow,
-                                                "waktuLabel" to waktuNow,
-                                                "createdAt" to now
-                                            )
-                                            if (existingId.isNullOrBlank()) {
-                                                db.collection("mading").add(payload).await()
-                                            } else {
-                                                db.collection("mading").document(existingId).set(payload).await()
-                                            }
-                                            statusMessage = "Postingan ${if (isMadingSekolah) "Mading Sekolah" else "Mading Kelas"} tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan postingan Mading."
-                                        }
-                                    }
-                                },
-                                onDeleteMading = { item: MadingItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("mading").document(item.id).delete().await()
-                                            statusMessage = "Postingan \"${item.judul}\" dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus postingan Mading."
-                                        }
-                                    }
-                                },
-                                onCreateEskul = { _: String, _: String, _: String, _: String -> },
-                                onCreateMading = { _: String, _: String, _: String, _: String, _: String -> },
-                                onCreatePengumuman = { judulVal: String, isiVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (judulVal.isBlank() || isiVal.isBlank()) {
-                                                statusMessage = "Judul dan isi pengumuman wajib diisi."
-                                                return@launch
-                                            }
-                                            db.collection("pengumuman").add(
-                                                mapOf(
-                                                    "judul" to judulVal.trim(),
-                                                    "isi" to isiVal.trim(),
-                                                    "authorName" to activeUser.fullName,
-                                                    "authorRole" to activeUser.role.label,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Pengumuman dipublikasikan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan pengumuman."
-                                        }
-                                    }
-                                },
-                                onCreateBelajarDaring = { kelasVal: String, mapelVal: String, judulVal: String, tautanVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("belajar_daring").add(
-                                                mapOf(
-                                                    "kelas" to kelasVal.trim(),
-                                                    "mapel" to mapelVal.trim(),
-                                                    "judulMateri" to judulVal.trim(),
-                                                    "tautanAtauTugas" to tautanVal.trim(),
-                                                    "guruNama" to activeUser.fullName,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Materi belajar daring tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan materi."
-                                        }
-                                    }
-                                },
-                                onCreatePerpustakaan = { kodeVal: String, judulVal: String, penulisVal: String, kategoriVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("perpustakaan").add(
-                                                mapOf(
-                                                    "kodeBuku" to kodeVal.trim(),
-                                                    "judulBuku" to judulVal.trim(),
-                                                    "penulis" to penulisVal.trim(),
-                                                    "kategori" to kategoriVal.trim(),
-                                                    "statusTersedia" to "Tersedia",
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Buku perpustakaan tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan buku."
-                                        }
-                                    }
-                                },
-                                onCreateUlanganUan = { kelasVal: String, mapelVal: String, jenisVal: String, waktuVal: String, ruangVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("ulangan_uan").add(
-                                                mapOf(
-                                                    "kelas" to kelasVal.trim(),
-                                                    "mapel" to mapelVal.trim(),
-                                                    "jenisUjian" to jenisVal.trim(),
-                                                    "tanggalWaktu" to waktuVal.trim(),
-                                                    "tautanAtauRuang" to ruangVal.trim(),
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Jadwal ujian tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan jadwal ujian."
-                                        }
-                                    }
-                                },
-                                onCreateAbsensi = { kelasVal: String, siswaIdVal: String, siswaNamaVal: String, _: String, st: AttendanceStatus ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val now = System.currentTimeMillis()
-                                            db.collection("absensi").add(
-                                                mapOf(
-                                                    "tanggal" to formatTanggalWib(now),
-                                                    "jamMasuk" to formatJamMasukWib(now),
-                                                    "cycleKey" to currentAttendanceCycleKeyWib(now),
-                                                    "kelas" to kelasVal.trim(),
-                                                    "siswaId" to siswaIdVal.ifBlank { activeUser.uid },
-                                                    "siswaNama" to siswaNamaVal.trim().ifBlank { activeUser.fullName },
-                                                    "status" to st.name,
-                                                    "createdAt" to now
-                                                )
-                                            ).await()
-                                            statusMessage = "Absensi tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan absensi."
-                                        }
-                                    }
-                                },
-                                onCreateNilai = { kelasVal: String, mapelVal: String, _: String, siswaNamaVal: String, jenisVal: String, skorVal: Double ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("nilai").add(
-                                                mapOf(
-                                                    "kelas" to kelasVal.trim(),
-                                                    "mapel" to mapelVal.trim(),
-                                                    "siswaNama" to siswaNamaVal.trim(),
-                                                    "jenisPenilaian" to jenisVal.trim(),
-                                                    "skor" to skorVal,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Nilai tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan nilai."
-                                        }
-                                    }
-                                },
-                                onCreateBansos = { programVal: String, _: String, siswaNamaVal: String, kelasVal: String, statusVal: String, catatanVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("bansos").add(
-                                                mapOf(
-                                                    "program" to programVal.trim(),
-                                                    "siswaNama" to siswaNamaVal.trim(),
-                                                    "kelas" to kelasVal.trim(),
-                                                    "statusPenyaluran" to statusVal.trim(),
-                                                    "catatan" to catatanVal.trim(),
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Data program tersimpan."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menyimpan data program."
-                                        }
-                                    }
-                                },
-                                onCreateForumPost = { titleVal: String, categoryVal: String, contentVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (titleVal.isBlank() || contentVal.isBlank()) {
-                                                statusMessage = "Judul dan isi forum wajib diisi."
-                                                return@launch
-                                            }
-                                            db.collection("forum_posts").add(
-                                                mapOf(
-                                                    "title" to titleVal.trim(),
-                                                    "category" to categoryVal.trim().ifBlank { "Umum" },
-                                                    "content" to contentVal.trim(),
-                                                    "authorUid" to activeUser.uid,
-                                                    "authorName" to activeUser.fullName,
-                                                    "authorRole" to activeUser.role.label,
-                                                    "authorKelas" to activeUser.kelas,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Topik forum terkirim."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal mengirim topik forum."
-                                        }
-                                    }
-                                },
-                                onReplyForumPost = { postIdVal: String, replyContent: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            if (replyContent.isBlank()) {
-                                                statusMessage = "Isi balasan tidak boleh kosong."
-                                                return@launch
-                                            }
-                                            db.collection("forum_posts")
-                                                .document(postIdVal)
-                                                .collection("replies")
-                                                .add(
-                                                    mapOf(
-                                                        "content" to replyContent.trim(),
-                                                        "authorUid" to activeUser.uid,
-                                                        "authorName" to activeUser.fullName,
-                                                        "authorRole" to activeUser.role.label,
-                                                        "createdAt" to System.currentTimeMillis()
-                                                    )
-                                                )
-                                                .await()
-                                            statusMessage = "Balasan terkirim."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal mengirim balasan."
-                                        }
-                                    }
-                                },
-                                onDeleteForumPost = { postIdVal: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("forum_posts").document(postIdVal).delete().await()
-                                            statusMessage = "Topik forum dihapus."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menghapus topik forum."
-                                        }
-                                    }
-                                },
-                                onSendFriendRequest = { targetUser: RegisteredUser ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("friend_requests").add(
-                                                mapOf(
-                                                    "fromUid" to activeUser.uid,
-                                                    "fromName" to activeUser.fullName,
-                                                    "fromUsername" to activeUser.username,
-                                                    "fromKelas" to activeUser.kelas,
-                                                    "fromRole" to activeUser.role.name,
-                                                    "toUid" to targetUser.uid,
-                                                    "toName" to targetUser.fullName,
-                                                    "toUsername" to targetUser.username,
-                                                    "status" to FriendRequestStatus.PENDING.name,
-                                                    "createdAt" to System.currentTimeMillis()
-                                                )
-                                            ).await()
-                                            statusMessage = "Permintaan pertemanan dikirim ke ${targetUser.fullName}."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal mengirim permintaan."
-                                        }
-                                    }
-                                },
-                                onAcceptFriendRequest = { req: FriendRequestItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("friend_requests").document(req.id)
-                                                .update("status", FriendRequestStatus.ACCEPTED.name)
-                                                .await()
-                                            val now = System.currentTimeMillis()
-                                            db.collection("friends").document(activeUser.uid)
-                                                .collection("list").document(req.fromUid)
-                                                .set(
-                                                    mapOf(
-                                                        "uid" to req.fromUid,
-                                                        "fullName" to req.fromName,
-                                                        "username" to req.fromUsername,
-                                                        "role" to req.fromRole.name,
-                                                        "kelas" to req.fromKelas,
-                                                        "since" to now
-                                                    )
-                                                ).await()
-                                            db.collection("friends").document(req.fromUid)
-                                                .collection("list").document(activeUser.uid)
-                                                .set(
-                                                    mapOf(
-                                                        "uid" to activeUser.uid,
-                                                        "fullName" to activeUser.fullName,
-                                                        "username" to activeUser.username,
-                                                        "role" to activeUser.role.name,
-                                                        "kelas" to activeUser.kelas,
-                                                        "since" to now
-                                                    )
-                                                ).await()
-                                            statusMessage = "Pertemanan dengan ${req.fromName} diterima."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menerima pertemanan."
-                                        }
-                                    }
-                                },
-                                onRejectFriendRequest = { req: FriendRequestItem ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            db.collection("friend_requests").document(req.id)
-                                                .update("status", FriendRequestStatus.REJECTED.name)
-                                                .await()
-                                            statusMessage = "Permintaan pertemanan ditolak."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menolak permintaan."
-                                        }
-                                    }
-                                },
-                                onAddFriendByQrPayload = { payload: String ->
-                                    lifecycleScope.launch {
-                                        try {
-                                            val clean = payload.trim()
-                                            val targetUid = clean.removePrefix("pancawati.sdn:user:").trim()
-                                            val matched = directoryUsers.firstOrNull {
-                                                it.uid == targetUid || it.qrPayload() == clean
-                                            }
-                                            if (matched == null || matched.uid == activeUser.uid) {
-                                                statusMessage = "Kode QR tidak valid atau milik akun sendiri."
-                                                return@launch
-                                            }
-                                            val now = System.currentTimeMillis()
-                                            db.collection("friends").document(activeUser.uid)
-                                                .collection("list").document(matched.uid)
-                                                .set(
-                                                    mapOf(
-                                                        "uid" to matched.uid,
-                                                        "fullName" to matched.fullName,
-                                                        "username" to matched.username,
-                                                        "role" to matched.role.name,
-                                                        "kelas" to matched.kelas,
-                                                        "since" to now
-                                                    )
-                                                ).await()
-                                            statusMessage = "${matched.fullName} ditambahkan ke daftar teman."
-                                            loadAllSessionData(activeUser)
-                                        } catch (e: Exception) {
-                                            statusMessage = e.localizedMessage ?: "Gagal menambah teman via QR."
-                                        }
-                                    }
-                                },
-                                onLogout = {
-                                    lifecycleScope.launch {
-                                        auth.signOut()
-                                        currentUser = null
-                                        clearSessionLists()
-                                        statusMessage = null
-                                        errorMessage = null
-                                        infoMessage = null
-                                    }
-                                }
-                            )
-                        }
-                    }
+                        },
+                        incomingIntent = intent
+                    )
                 }
             }
         }
@@ -1664,45 +140,1593 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        extractEmailLinkFromIntent(intent)
+    }
+}
+
+@Composable
+private fun PancawatiRoot(
+    auth: FirebaseAuth,
+    db: FirebaseFirestore,
+    initialAppsScriptUrl: String,
+    onSaveAppsScriptUrlToPrefs: (String) -> Unit,
+    onSavePendingEmailLink: (String) -> Unit,
+    onGetPendingEmailLink: () -> String,
+    onLaunchGoogleSignIn: ((String?, String?) -> Unit) -> Unit,
+    incomingIntent: Intent?
+) {
+    val scope = rememberCoroutineScope()
+
+    var firebaseUser by remember { mutableStateOf(auth.currentUser) }
+    var currentUserProfile by remember { mutableStateOf<RegisteredUser?>(null) }
+    var isAuthChecking by remember { mutableStateOf(true) }
+    var isSubmitting by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
+    var authInfo by remember { mutableStateOf<String?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var appsScriptUrl by remember { mutableStateOf(initialAppsScriptUrl) }
+
+    var registeredUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
+    var directoryUsers by remember { mutableStateOf<List<RegisteredUser>>(emptyList()) }
+    var wargaPiketList by remember { mutableStateOf<List<WargaPiketItem>>(emptyList()) }
+    var eskulList by remember { mutableStateOf<List<EskulItem>>(emptyList()) }
+    var eskulPembinaList by remember { mutableStateOf<List<EskulPembinaItem>>(emptyList()) }
+    var eskulPesertaList by remember { mutableStateOf<List<EskulPesertaItem>>(emptyList()) }
+    var eskulDokumentasiList by remember { mutableStateOf<List<EskulDokumentasiItem>>(emptyList()) }
+    var madingList by remember { mutableStateOf<List<MadingItem>>(emptyList()) }
+    var pengumumanList by remember { mutableStateOf<List<PengumumanItem>>(emptyList()) }
+    var belajarDaringList by remember { mutableStateOf<List<BelajarDaringItem>>(emptyList()) }
+    var perpustakaanList by remember { mutableStateOf<List<PerpustakaanItem>>(emptyList()) }
+    var ulanganUanList by remember { mutableStateOf<List<UlanganUanItem>>(emptyList()) }
+    var absensiList by remember { mutableStateOf<List<AbsensiItem>>(emptyList()) }
+    var nilaiList by remember { mutableStateOf<List<NilaiItem>>(emptyList()) }
+    var bansosList by remember { mutableStateOf<List<BansosItem>>(emptyList()) }
+    var forumPosts by remember { mutableStateOf<List<ForumPostItem>>(emptyList()) }
+    var friendsList by remember { mutableStateOf<List<FriendItem>>(emptyList()) }
+    var incomingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
+    var outgoingFriendRequests by remember { mutableStateOf<List<FriendRequestItem>>(emptyList()) }
+
+    fun currentWibCalendar(): Calendar {
+        return Calendar.getInstance(TimeZone.getTimeZone("Asia/Jakarta"))
     }
 
-    private fun extractEmailLinkFromIntent(incomingIntent: Intent?) {
-        val link = incomingIntent?.data?.toString()
-        if (!link.isNullOrBlank() && auth.isSignInWithEmailLink(link)) {
-            pendingEmailLink = link
+    fun currentAttendanceCycleKey(): String {
+        val cal = currentWibCalendar()
+        if (cal.get(Calendar.HOUR_OF_DAY) < 6) {
+            cal.add(Calendar.DAY_OF_YEAR, -1)
+        }
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale("id", "ID")).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+        }
+        return fmt.format(cal.time)
+    }
+
+    fun nowFormattedWib(): Pair<String, String> {
+        val now = Date()
+        val dateFmt = SimpleDateFormat("dd/MM/yyyy", Locale("id", "ID")).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+        }
+        val timeFmt = SimpleDateFormat("HH:mm 'WIB'", Locale("id", "ID")).apply {
+            timeZone = TimeZone.getTimeZone("Asia/Jakarta")
+        }
+        return dateFmt.format(now) to timeFmt.format(now)
+    }
+
+    fun resolveRoleFromString(raw: String?): UserRole {
+        val normalized = raw.orEmpty().trim().uppercase().replace(" ", "_")
+        return when (normalized) {
+            "ADMIN_UTAMA", "ADMIN" -> UserRole.ADMIN_UTAMA
+            "KEPALA_SEKOLAH" -> UserRole.KEPALA_SEKOLAH
+            "WALI_KELAS" -> UserRole.WALI_KELAS
+            "GURU" -> UserRole.GURU
+            "STAF", "STAFF" -> UserRole.STAF
+            else -> UserRole.SISWA
         }
     }
 
-    private fun saveEmailForLink(email: String) {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_EMAIL_FOR_LINK, email)
-            .apply()
+    fun parseUserDoc(uid: String, data: Map<String, Any?>, fallbackEmail: String = ""): RegisteredUser {
+        return RegisteredUser(
+            uid = uid,
+            fullName = (data["fullName"] as? String).orEmpty().ifBlank {
+                (data["name"] as? String).orEmpty()
+            },
+            username = (data["username"] as? String).orEmpty(),
+            email = (data["email"] as? String).orEmpty().ifBlank { fallbackEmail },
+            role = resolveRoleFromString(data["role"] as? String),
+            kelas = (data["kelas"] as? String).orEmpty(),
+            isActive = (data["isActive"] as? Boolean) ?: true
+        )
     }
 
-    private fun getSavedEmailForLink(): String? {
-        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_EMAIL_FOR_LINK, null)
+    suspend fun ensureUserProfileInFirestore(
+        uid: String,
+        email: String,
+        preferredName: String = "",
+        preferredUsername: String = "",
+        preferredRole: UserRole? = null,
+        preferredKelas: String = ""
+    ): RegisteredUser {
+        val docRef = db.collection("users").document(uid)
+        val snap = docRef.get().await()
+        val cleanEmail = email.trim().lowercase()
+        val defaultUsername = preferredUsername.trim().lowercase().ifBlank {
+            cleanEmail.substringBefore("@").replace(Regex("[^a-z0-9._-]"), "")
+                .ifBlank { "warga_${uid.take(6)}" }
+        }
+        val defaultName = preferredName.trim().ifBlank {
+            defaultUsername.replace(".", " ").replace("_", " ")
+                .replaceFirstChar { if (it.isLowerCase()) it.titlecase(Locale("id", "ID")) else it.toString() }
+        }
+
+        if (!snap.exists()) {
+            val roleToSave = preferredRole ?: UserRole.SISWA
+            val newUser = RegisteredUser(
+                uid = uid,
+                fullName = defaultName,
+                username = defaultUsername,
+                email = cleanEmail,
+                role = roleToSave,
+                kelas = if (roleToSave == UserRole.SISWA || roleToSave == UserRole.WALI_KELAS) {
+                    preferredKelas.trim().ifBlank { ESKUL_CLASSES.first() }
+                } else {
+                    preferredKelas.trim()
+                },
+                isActive = true
+            )
+            val payload = mapOf(
+                "uid" to newUser.uid,
+                "fullName" to newUser.fullName,
+                "username" to newUser.username,
+                "email" to newUser.email,
+                "role" to newUser.role.name,
+                "kelas" to newUser.kelas,
+                "isActive" to newUser.isActive
+            )
+            docRef.set(payload).await()
+            return newUser
+        }
+
+        val existing = parseUserDoc(uid, snap.data.orEmpty(), cleanEmail)
+        val updates = mutableMapOf<String, Any>()
+        if (existing.email.isBlank() && cleanEmail.isNotBlank()) updates["email"] = cleanEmail
+        if (existing.username.isBlank() && defaultUsername.isNotBlank()) updates["username"] = defaultUsername
+        if (existing.fullName.isBlank() && defaultName.isNotBlank()) updates["fullName"] = defaultName
+        if (updates.isNotEmpty()) {
+            docRef.update(updates).await()
+        }
+        return parseUserDoc(uid, (snap.data.orEmpty() + updates), cleanEmail)
     }
 
-    private fun clearSavedEmailForLink() {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .remove(KEY_EMAIL_FOR_LINK)
-            .apply()
+    LaunchedEffect(incomingIntent) {
+        val link = incomingIntent?.dataString
+        if (!link.isNullOrBlank() && auth.isSignInWithEmailLink(link)) {
+            val savedEmail = onGetPendingEmailLink()
+            if (savedEmail.isNotBlank()) {
+                isSubmitting = true
+                authError = null
+                try {
+                    val result = auth.signInWithEmailLink(savedEmail, link).await()
+                    val user = result.user
+                    if (user != null) {
+                        firebaseUser = user
+                        ensureUserProfileInFirestore(user.uid, user.email.orEmpty().ifBlank { savedEmail })
+                        onSavePendingEmailLink("")
+                        authInfo = "Berhasil masuk menggunakan tautan email."
+                    }
+                } catch (e: Exception) {
+                    authError = e.message ?: "Gagal memproses tautan masuk email."
+                } finally {
+                    isSubmitting = false
+                }
+            }
+        }
     }
 
-    private fun saveAppsScriptUrl(url: String) {
-        getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_APPS_SCRIPT_URL, url)
-            .apply()
+    LaunchedEffect(Unit) {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            firebaseUser = firebaseAuth.currentUser
+            if (firebaseAuth.currentUser == null) {
+                currentUserProfile = null
+                isAuthChecking = false
+            }
+        }
+        auth.addAuthStateListener(listener)
+        if (auth.currentUser == null) {
+            isAuthChecking = false
+        }
     }
 
-    private fun getSavedAppsScriptUrl(): String {
-        return getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .getString(KEY_APPS_SCRIPT_URL, "")
-            .orEmpty()
+    LaunchedEffect(firebaseUser?.uid) {
+        val user = firebaseUser
+        if (user == null) {
+            currentUserProfile = null
+            isAuthChecking = false
+            return@LaunchedEffect
+        }
+        isAuthChecking = true
+        try {
+            ensureUserProfileInFirestore(user.uid, user.email.orEmpty())
+        } catch (e: Exception) {
+            authError = e.message ?: "Gagal memuat profil akun."
+            isAuthChecking = false
+        }
     }
+
+    LaunchedEffect(firebaseUser?.uid) {
+        val uid = firebaseUser?.uid ?: return@LaunchedEffect
+        val userDocRef = db.collection("users").document(uid)
+        val reg = userDocRef.addSnapshotListener { snap, err ->
+            if (err != null) {
+                authError = err.message
+                isAuthChecking = false
+                return@addSnapshotListener
+            }
+            if (snap != null && snap.exists()) {
+                val parsed = parseUserDoc(uid, snap.data.orEmpty(), firebaseUser?.email.orEmpty())
+                if (!parsed.isActive) {
+                    authError = "Akun Anda sedang dinonaktifkan oleh Admin Utama."
+                    currentUserProfile = null
+                    isAuthChecking = false
+                    auth.signOut()
+                } else {
+                    authError = null
+                    currentUserProfile = parsed
+                    isAuthChecking = false
+                }
+            } else {
+                isAuthChecking = false
+            }
+        }
+        kotlinx.coroutines.awaitCancellation()
+    }
+
+    LaunchedEffect(currentUserProfile?.uid, currentUserProfile?.role) {
+        val me = currentUserProfile ?: return@LaunchedEffect
+        val isAdmin = me.role == UserRole.ADMIN_UTAMA
+
+        val usersReg = db.collection("users").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                val list = snap.documents.mapNotNull { d ->
+                    val data = d.data ?: return@mapNotNull null
+                    parseUserDoc(d.id, data)
+                }.sortedBy { it.fullName.lowercase() }
+                directoryUsers = list.filter { it.isActive }
+                if (isAdmin) {
+                    registeredUsers = list
+                }
+            }
+        }
+
+        val piketReg = db.collection("warga_piket").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                wargaPiketList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    WargaPiketItem(
+                        id = d.id,
+                        hari = (data["hari"] as? String).orEmpty().ifBlank { ESKUL_DAYS.first() },
+                        namaPetugas = (data["namaPetugas"] as? String).orEmpty(),
+                        kategoriJabatan = (data["kategoriJabatan"] as? String).orEmpty().ifBlank { "Siswa" },
+                        kelas = (data["kelas"] as? String).orEmpty(),
+                        jabatan = (data["jabatan"] as? String).orEmpty(),
+                        jamPiket = (data["jamPiket"] as? String).orEmpty(),
+                        areaPiket = (data["areaPiket"] as? String).orEmpty(),
+                        tugasPiket = (data["tugasPiket"] as? String).orEmpty(),
+                        targetUid = (data["targetUid"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        val eskulReg = db.collection("eskul").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                eskulList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    EskulItem(
+                        id = d.id,
+                        namaEskul = (data["namaEskul"] as? String).orEmpty(),
+                        pembina = (data["pembina"] as? String).orEmpty(),
+                        jadwal = (data["jadwal"] as? String).orEmpty(),
+                        keterangan = (data["keterangan"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        val pembinaReg = db.collection("eskul_pembina").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                eskulPembinaList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    EskulPembinaItem(
+                        id = d.id,
+                        pembinaNamaOrEmail = (data["pembinaNamaOrEmail"] as? String).orEmpty(),
+                        kategoriPembina = (data["kategoriPembina"] as? String).orEmpty().ifBlank { "Guru" },
+                        cabangEskul = (data["cabangEskul"] as? String).orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
+                        hari = (data["hari"] as? String).orEmpty().ifBlank { ESKUL_DAYS.first() },
+                        waktuWib = (data["waktuWib"] as? String).orEmpty().ifBlank { "14:00 WIB" },
+                        lokasi = (data["lokasi"] as? String).orEmpty(),
+                        isActiveAssigned = (data["isActiveAssigned"] as? Boolean) ?: true
+                    )
+                }
+            }
+        }
+
+        val pesertaReg = db.collection("eskul_peserta").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                eskulPesertaList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    EskulPesertaItem(
+                        id = d.id,
+                        siswaUid = (data["siswaUid"] as? String).orEmpty(),
+                        namaSiswa = (data["namaSiswa"] as? String).orEmpty(),
+                        kelas = (data["kelas"] as? String).orEmpty().ifBlank { ESKUL_CLASSES.first() },
+                        cabangEskul = (data["cabangEskul"] as? String).orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() }
+                    )
+                }
+            }
+        }
+
+        val dokReg = db.collection("eskul_dokumentasi")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    eskulDokumentasiList = snap.documents.map { d ->
+                        val data = d.data.orEmpty()
+                        EskulDokumentasiItem(
+                            id = d.id,
+                            cabangEskul = (data["cabangEskul"] as? String).orEmpty().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
+                            namaSiswaAtauKelompok = (data["namaSiswaAtauKelompok"] as? String).orEmpty(),
+                            fotoBase64 = (data["fotoBase64"] as? String).orEmpty(),
+                            namaFileFoto = (data["namaFileFoto"] as? String).orEmpty(),
+                            catatanKemajuan = (data["catatanKemajuan"] as? String).orEmpty(),
+                            authorName = (data["authorName"] as? String).orEmpty(),
+                            createdAt = (data["createdAt"] as? Long) ?: 0L
+                        )
+                    }
+                }
+            }
+
+        val madingReg = db.collection("mading")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    madingList = snap.documents.map { d ->
+                        val data = d.data.orEmpty()
+                        MadingItem(
+                            id = d.id,
+                            kategori = (data["kategori"] as? String).orEmpty().ifBlank { "Mading Kelas" },
+                            judul = (data["judul"] as? String).orEmpty(),
+                            karyaOleh = (data["karyaOleh"] as? String).orEmpty(),
+                            kelas = (data["kelas"] as? String).orEmpty(),
+                            isi = (data["isi"] as? String).orEmpty(),
+                            fotoBase64 = (data["fotoBase64"] as? String).orEmpty(),
+                            namaFileFoto = (data["namaFileFoto"] as? String).orEmpty(),
+                            authorUid = (data["authorUid"] as? String).orEmpty(),
+                            authorRole = (data["authorRole"] as? String).orEmpty(),
+                            tanggalLabel = (data["tanggalLabel"] as? String).orEmpty(),
+                            waktuLabel = (data["waktuLabel"] as? String).orEmpty(),
+                            createdAt = (data["createdAt"] as? Long) ?: 0L
+                        )
+                    }
+                }
+            }
+
+        val pengumumanReg = db.collection("pengumuman").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                pengumumanList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    PengumumanItem(
+                        id = d.id,
+                        judul = (data["judul"] as? String).orEmpty(),
+                        isi = (data["isi"] as? String).orEmpty(),
+                        authorName = (data["authorName"] as? String).orEmpty(),
+                        authorRole = (data["authorRole"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        val belajarReg = db.collection("belajar_daring").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                belajarDaringList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    BelajarDaringItem(
+                        id = d.id,
+                        kelas = (data["kelas"] as? String).orEmpty(),
+                        mapel = (data["mapel"] as? String).orEmpty(),
+                        judulMateri = (data["judulMateri"] as? String).orEmpty(),
+                        tautanAtauTugas = (data["tautanAtauTugas"] as? String).orEmpty(),
+                        guruNama = (data["guruNama"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        val perpusReg = db.collection("perpustakaan").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                perpustakaanList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    PerpustakaanItem(
+                        id = d.id,
+                        kodeBuku = (data["kodeBuku"] as? String).orEmpty(),
+                        judulBuku = (data["judulBuku"] as? String).orEmpty(),
+                        penulis = (data["penulis"] as? String).orEmpty(),
+                        kategori = (data["kategori"] as? String).orEmpty(),
+                        statusTersedia = (data["statusTersedia"] as? String).orEmpty().ifBlank { "Tersedia" }
+                    )
+                }
+            }
+        }
+
+        val ulanganReg = db.collection("ulangan_uan").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                ulanganUanList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    UlanganUanItem(
+                        id = d.id,
+                        kelas = (data["kelas"] as? String).orEmpty(),
+                        mapel = (data["mapel"] as? String).orEmpty(),
+                        jenisUjian = (data["jenisUjian"] as? String).orEmpty(),
+                        tanggalWaktu = (data["tanggalWaktu"] as? String).orEmpty(),
+                        tautanAtauRuang = (data["tautanAtauRuang"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        val activeCycle = currentAttendanceCycleKey()
+        val absensiReg = db.collection("absensi")
+            .whereEqualTo("cycleKey", activeCycle)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    absensiList = snap.documents.map { d ->
+                        val data = d.data.orEmpty()
+                        val stRaw = (data["status"] as? String).orEmpty().uppercase()
+                        val parsedStatus = when (stRaw) {
+                            "IZIN" -> AttendanceStatus.IZIN
+                            "SAKIT" -> AttendanceStatus.SAKIT
+                            "ALPA" -> AttendanceStatus.ALPA
+                            else -> AttendanceStatus.HADIR
+                        }
+                        AbsensiItem(
+                            id = d.id,
+                            tanggal = (data["tanggal"] as? String).orEmpty(),
+                            jamMasuk = (data["jamMasuk"] as? String).orEmpty(),
+                            cycleKey = (data["cycleKey"] as? String).orEmpty().ifBlank { activeCycle },
+                            kelas = (data["kelas"] as? String).orEmpty(),
+                            siswaId = (data["siswaId"] as? String).orEmpty(),
+                            siswaNama = (data["siswaNama"] as? String).orEmpty(),
+                            status = parsedStatus
+                        )
+                    }
+                }
+            }
+
+        val nilaiReg = db.collection("nilai").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                nilaiList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    val skorNum = when (val raw = data["skor"]) {
+                        is Double -> raw
+                        is Long -> raw.toDouble()
+                        is Int -> raw.toDouble()
+                        is String -> raw.toDoubleOrNull() ?: 0.0
+                        else -> 0.0
+                    }
+                    NilaiItem(
+                        id = d.id,
+                        kelas = (data["kelas"] as? String).orEmpty(),
+                        mapel = (data["mapel"] as? String).orEmpty(),
+                        siswaId = (data["siswaId"] as? String).orEmpty(),
+                        siswaNama = (data["siswaNama"] as? String).orEmpty(),
+                        jenisPenilaian = (data["jenisPenilaian"] as? String).orEmpty(),
+                        skor = skorNum
+                    )
+                }
+            }
+        }
+
+        val bansosReg = db.collection("bansos").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                bansosList = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    BansosItem(
+                        id = d.id,
+                        program = (data["program"] as? String).orEmpty(),
+                        siswaId = (data["siswaId"] as? String).orEmpty(),
+                        siswaNama = (data["siswaNama"] as? String).orEmpty(),
+                        kelas = (data["kelas"] as? String).orEmpty(),
+                        statusPenyaluran = (data["statusPenyaluran"] as? String).orEmpty(),
+                        catatan = (data["catatan"] as? String).orEmpty()
+                    )
+                }
+            }
+        }
+
+        var rawPosts = emptyList<ForumPostItem>()
+        var rawReplies = emptyList<ForumReplyItem>()
+
+        fun mergeForum() {
+            val groupedReplies = rawReplies.groupBy { it.postId }
+            forumPosts = rawPosts
+                .map { post ->
+                    post.copy(
+                        replies = groupedReplies[post.id].orEmpty().sortedBy { it.createdAt }
+                    )
+                }
+                .sortedByDescending { it.createdAt }
+        }
+
+        val forumPostsReg = db.collection("forum_posts").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                rawPosts = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    ForumPostItem(
+                        id = d.id,
+                        title = (data["title"] as? String).orEmpty(),
+                        content = (data["content"] as? String).orEmpty(),
+                        category = (data["category"] as? String).orEmpty().ifBlank { "Umum" },
+                        authorUid = (data["authorUid"] as? String).orEmpty(),
+                        authorName = (data["authorName"] as? String).orEmpty(),
+                        authorRole = (data["authorRole"] as? String).orEmpty(),
+                        authorKelas = (data["authorKelas"] as? String).orEmpty(),
+                        createdAt = (data["createdAt"] as? Long) ?: 0L
+                    )
+                }
+                mergeForum()
+            }
+        }
+
+        val forumRepliesReg = db.collection("forum_replies").addSnapshotListener { snap, _ ->
+            if (snap != null) {
+                rawReplies = snap.documents.map { d ->
+                    val data = d.data.orEmpty()
+                    ForumReplyItem(
+                        id = d.id,
+                        postId = (data["postId"] as? String).orEmpty(),
+                        content = (data["content"] as? String).orEmpty(),
+                        authorUid = (data["authorUid"] as? String).orEmpty(),
+                        authorName = (data["authorName"] as? String).orEmpty(),
+                        authorRole = (data["authorRole"] as? String).orEmpty(),
+                        createdAt = (data["createdAt"] as? Long) ?: 0L
+                    )
+                }
+                mergeForum()
+            }
+        }
+
+        val friendsReg = db.collection("users").document(me.uid).collection("friends")
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    friendsList = snap.documents.map { d ->
+                        val data = d.data.orEmpty()
+                        FriendItem(
+                            uid = (data["uid"] as? String).orEmpty().ifBlank { d.id },
+                            fullName = (data["fullName"] as? String).orEmpty(),
+                            username = (data["username"] as? String).orEmpty(),
+                            email = (data["email"] as? String).orEmpty(),
+                            role = resolveRoleFromString(data["role"] as? String),
+                            kelas = (data["kelas"] as? String).orEmpty(),
+                            since = (data["since"] as? Long) ?: 0L
+                        )
+                    }
+                }
+            }
+
+        val incomingReqReg = db.collection("friend_requests")
+            .whereEqualTo("toUid", me.uid)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    incomingFriendRequests = snap.documents.mapNotNull { d ->
+                        val data = d.data ?: return@mapNotNull null
+                        val statusRaw = (data["status"] as? String).orEmpty().uppercase()
+                        val st = when (statusRaw) {
+                            "ACCEPTED" -> FriendRequestStatus.ACCEPTED
+                            "REJECTED" -> FriendRequestStatus.REJECTED
+                            else -> FriendRequestStatus.PENDING
+                        }
+                        if (st != FriendRequestStatus.PENDING) return@mapNotNull null
+                        FriendRequestItem(
+                            id = d.id,
+                            fromUid = (data["fromUid"] as? String).orEmpty(),
+                            fromName = (data["fromName"] as? String).orEmpty(),
+                            fromUsername = (data["fromUsername"] as? String).orEmpty(),
+                            fromKelas = (data["fromKelas"] as? String).orEmpty(),
+                            fromRole = resolveRoleFromString(data["fromRole"] as? String),
+                            toUid = (data["toUid"] as? String).orEmpty(),
+                            toName = (data["toName"] as? String).orEmpty(),
+                            toUsername = (data["toUsername"] as? String).orEmpty(),
+                            status = st,
+                            createdAt = (data["createdAt"] as? Long) ?: 0L
+                        )
+                    }
+                }
+            }
+
+        val outgoingReqReg = db.collection("friend_requests")
+            .whereEqualTo("fromUid", me.uid)
+            .addSnapshotListener { snap, _ ->
+                if (snap != null) {
+                    outgoingFriendRequests = snap.documents.mapNotNull { d ->
+                        val data = d.data ?: return@mapNotNull null
+                        val statusRaw = (data["status"] as? String).orEmpty().uppercase()
+                        val st = when (statusRaw) {
+                            "ACCEPTED" -> FriendRequestStatus.ACCEPTED
+                            "REJECTED" -> FriendRequestStatus.REJECTED
+                            else -> FriendRequestStatus.PENDING
+                        }
+                        if (st != FriendRequestStatus.PENDING) return@mapNotNull null
+                        FriendRequestItem(
+                            id = d.id,
+                            fromUid = (data["fromUid"] as? String).orEmpty(),
+                            fromName = (data["fromName"] as? String).orEmpty(),
+                            fromUsername = (data["fromUsername"] as? String).orEmpty(),
+                            fromKelas = (data["fromKelas"] as? String).orEmpty(),
+                            fromRole = resolveRoleFromString(data["fromRole"] as? String),
+                            toUid = (data["toUid"] as? String).orEmpty(),
+                            toName = (data["toName"] as? String).orEmpty(),
+                            toUsername = (data["toUsername"] as? String).orEmpty(),
+                            status = st,
+                            createdAt = (data["createdAt"] as? Long) ?: 0L
+                        )
+                    }
+                }
+            }
+
+        try {
+            kotlinx.coroutines.awaitCancellation()
+        } finally {
+            usersReg.remove()
+            piketReg.remove()
+            eskulReg.remove()
+            pembinaReg.remove()
+            pesertaReg.remove()
+            dokReg.remove()
+            madingReg.remove()
+            pengumumanReg.remove()
+            belajarReg.remove()
+            perpusReg.remove()
+            ulanganReg.remove()
+            absensiReg.remove()
+            nilaiReg.remove()
+            bansosReg.remove()
+            forumPostsReg.remove()
+            forumRepliesReg.remove()
+            friendsReg.remove()
+            incomingReqReg.remove()
+            outgoingReqReg.remove()
+        }
+    }
+
+    if (isAuthChecking) {
+        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator()
+        }
+        return
+    }
+
+    val activeUser = currentUserProfile
+    if (firebaseUser == null || activeUser == null) {
+        LoginScreen(
+            isLoading = isSubmitting,
+            errorMessage = authError,
+            infoMessage = authInfo,
+            onLoginSubmit = { identifier, password ->
+                val rawId = identifier.trim()
+                if (rawId.isBlank() || password.isBlank()) {
+                    authError = "Masukkan username/email dan password."
+                    return@LoginScreen
+                }
+                isSubmitting = true
+                authError = null
+                authInfo = null
+                scope.launch {
+                    try {
+                        val emailToUse = if (rawId.contains("@")) {
+                            rawId.lowercase()
+                        } else {
+                            val uname = rawId.lowercase().removePrefix("@")
+                            val querySnap = db.collection("users")
+                                .whereEqualTo("username", uname)
+                                .limit(1)
+                                .get()
+                                .await()
+                            val foundEmail = querySnap.documents.firstOrNull()?.getString("email").orEmpty()
+                            if (foundEmail.isBlank()) {
+                                throw IllegalStateException("Username tidak ditemukan.")
+                            }
+                            foundEmail
+                        }
+                        val res = auth.signInWithEmailAndPassword(emailToUse, password).await()
+                        val user = res.user ?: throw IllegalStateException("Gagal masuk.")
+                        ensureUserProfileInFirestore(user.uid, user.email.orEmpty().ifBlank { emailToUse })
+                    } catch (e: Exception) {
+                        authError = e.message ?: "Gagal masuk ke akun."
+                    } finally {
+                        isSubmitting = false
+                    }
+                }
+            },
+            onGoogleLoginClick = {
+                isSubmitting = true
+                authError = null
+                authInfo = null
+                onLaunchGoogleSignIn { idToken, err ->
+                    if (err != null || idToken.isNullOrBlank()) {
+                        authError = err ?: "Login Google gagal."
+                        isSubmitting = false
+                        return@onLaunchGoogleSignIn
+                    }
+                    scope.launch {
+                        try {
+                            val cred = GoogleAuthProvider.getCredential(idToken, null)
+                            val res = auth.signInWithCredential(cred).await()
+                            val user = res.user ?: throw IllegalStateException("Akun Google tidak valid.")
+                            ensureUserProfileInFirestore(
+                                uid = user.uid,
+                                email = user.email.orEmpty(),
+                                preferredName = user.displayName.orEmpty()
+                            )
+                        } catch (e: Exception) {
+                            authError = e.message ?: "Gagal autentikasi Google."
+                        } finally {
+                            isSubmitting = false
+                        }
+                    }
+                }
+            },
+            onSendEmailLinkClick = { emailInput ->
+                val cleanEmail = emailInput.trim().lowercase()
+                if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+                    authError = "Masukkan alamat email yang valid."
+                    return@LoginScreen
+                }
+                isSubmitting = true
+                authError = null
+                authInfo = null
+                scope.launch {
+                    try {
+                        val settings = ActionCodeSettings.newBuilder()
+                            .setUrl("https://sdnpancawati.firebaseapp.com/email-login")
+                            .setHandleCodeInApp(true)
+                            .setAndroidPackageName("pancawati.sdn", true, null)
+                            .build()
+                        auth.sendSignInLinkToEmail(cleanEmail, settings).await()
+                        onSavePendingEmailLink(cleanEmail)
+                        authInfo = "Tautan masuk telah dikirim ke $cleanEmail. Buka dari email Anda."
+                    } catch (e: Exception) {
+                        authError = e.message ?: "Gagal mengirim tautan masuk email."
+                    } finally {
+                        isSubmitting = false
+                    }
+                }
+            },
+            onStudentRegisterSubmit = { regName, regUsername, regEmail, regPassword, regKelas ->
+                val cleanName = regName.trim()
+                val cleanUsername = regUsername.trim().lowercase().removePrefix("@")
+                val cleanEmail = regEmail.trim().lowercase()
+                if (cleanName.isBlank() || cleanUsername.isBlank() || cleanEmail.isBlank() || regPassword.length < 6) {
+                    authError = "Lengkapi nama, username, email, dan password minimal 6 karakter."
+                    return@LoginScreen
+                }
+                isSubmitting = true
+                authError = null
+                authInfo = null
+                scope.launch {
+                    try {
+                        val existingUsername = db.collection("users")
+                            .whereEqualTo("username", cleanUsername)
+                            .limit(1)
+                            .get()
+                            .await()
+                        if (!existingUsername.isEmpty) {
+                            throw IllegalStateException("Username @$cleanUsername sudah digunakan.")
+                        }
+                        val res = auth.createUserWithEmailAndPassword(cleanEmail, regPassword).await()
+                        val user = res.user ?: throw IllegalStateException("Gagal membuat akun siswa.")
+                        ensureUserProfileInFirestore(
+                            uid = user.uid,
+                            email = cleanEmail,
+                            preferredName = cleanName,
+                            preferredUsername = cleanUsername,
+                            preferredRole = UserRole.SISWA,
+                            preferredKelas = regKelas.trim().ifBlank { ESKUL_CLASSES.first() }
+                        )
+                        authInfo = "Pendaftaran siswa berhasil."
+                    } catch (e: Exception) {
+                        authError = e.message ?: "Gagal mendaftarkan akun siswa."
+                    } finally {
+                        isSubmitting = false
+                    }
+                }
+            }
+        )
+        return
+    }
+
+    MainAppScreen(
+        currentUser = activeUser,
+        registeredUsers = registeredUsers,
+        directoryUsers = directoryUsers,
+        wargaPiketList = wargaPiketList,
+        eskulList = eskulList,
+        eskulPembinaList = eskulPembinaList,
+        eskulPesertaList = eskulPesertaList,
+        eskulDokumentasiList = eskulDokumentasiList,
+        madingList = madingList,
+        pengumumanList = pengumumanList,
+        belajarDaringList = belajarDaringList,
+        perpustakaanList = perpustakaanList,
+        ulanganUanList = ulanganUanList,
+        absensiList = absensiList,
+        nilaiList = nilaiList,
+        bansosList = bansosList,
+        forumPosts = forumPosts,
+        friendsList = friendsList,
+        incomingFriendRequests = incomingFriendRequests,
+        outgoingFriendRequests = outgoingFriendRequests,
+        appsScriptUrl = appsScriptUrl,
+        statusMessage = statusMessage,
+        onSaveAppsScriptUrl = { url ->
+            val trimmed = url.trim()
+            appsScriptUrl = trimmed
+            onSaveAppsScriptUrlToPrefs(trimmed)
+            statusMessage = "URL Google Apps Script disimpan."
+        },
+        onExportModuleToSheet = { moduleName, rows ->
+            val targetUrl = appsScriptUrl.trim()
+            if (targetUrl.isBlank()) {
+                statusMessage = "Atur URL Google Apps Script terlebih dahulu di menu Akun Saya."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val resultMsg = withContext(Dispatchers.IO) {
+                        val payload = JSONObject().apply {
+                            put("module", moduleName)
+                            put("exportedBy", activeUser.fullName)
+                            val arr = JSONArray()
+                            rows.forEach { (k, v) ->
+                                arr.put(JSONObject().apply {
+                                    put("label", k)
+                                    put("value", v)
+                                })
+                            }
+                            put("rows", arr)
+                        }
+                        val conn = (URL(targetUrl).openConnection() as HttpURLConnection).apply {
+                            requestMethod = "POST"
+                            doOutput = true
+                            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                        }
+                        conn.outputStream.use { os ->
+                            os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                        }
+                        val code = conn.responseCode
+                        conn.disconnect()
+                        if (code in 200..299) "Rekap $moduleName berhasil dikirim ke Spreadsheet."
+                        else "Gagal mengirim ke Spreadsheet (HTTP $code)."
+                    }
+                    statusMessage = resultMsg
+                } catch (e: Exception) {
+                    statusMessage = "Gagal ekspor Spreadsheet: ${e.message}"
+                }
+            }
+        },
+        onRegisterUser = { fullName, username, email, password, role, kelas ->
+            if (activeUser.role != UserRole.ADMIN_UTAMA) {
+                statusMessage = "Hanya Admin Utama yang dapat membuat akun baru."
+                return@MainAppScreen
+            }
+            val cleanName = fullName.trim()
+            val cleanUname = username.trim().lowercase().removePrefix("@")
+            val cleanEmail = email.trim().lowercase()
+            if (cleanName.isBlank() || cleanUname.isBlank() || cleanEmail.isBlank() || password.length < 6) {
+                statusMessage = "Lengkapi data akun baru dan password minimal 6 karakter."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val secondaryApp = try {
+                        com.google.firebase.FirebaseApp.getInstance("AdminCreateUserApp")
+                    } catch (_: Exception) {
+                        com.google.firebase.FirebaseApp.initializeApp(
+                            this@MainActivity,
+                            com.google.firebase.FirebaseApp.getInstance().options,
+                            "AdminCreateUserApp"
+                        )
+                    }
+                    val secondaryAuth = FirebaseAuth.getInstance(secondaryApp)
+                    val created = secondaryAuth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                    val newUid = created.user?.uid ?: throw IllegalStateException("UID pengguna baru kosong.")
+                    ensureUserProfileInFirestore(
+                        uid = newUid,
+                        email = cleanEmail,
+                        preferredName = cleanName,
+                        preferredUsername = cleanUname,
+                        preferredRole = role,
+                        preferredKelas = kelas.trim()
+                    )
+                    secondaryAuth.signOut()
+                    statusMessage = "Akun $cleanName (${role.label}) berhasil dibuat."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal membuat akun: ${e.message}"
+                }
+            }
+        },
+        onToggleActive = { targetUser ->
+            if (activeUser.role != UserRole.ADMIN_UTAMA) return@MainAppScreen
+            if (targetUser.uid == activeUser.uid) {
+                statusMessage = "Akun Admin Utama yang sedang aktif tidak bisa dinonaktifkan."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val nextActive = !targetUser.isActive
+                    db.collection("users").document(targetUser.uid)
+                        .update("isActive", nextActive)
+                        .await()
+                    statusMessage = "Status ${targetUser.fullName} diperbarui."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal memperbarui status akun: ${e.message}"
+                }
+            }
+        },
+        onUpdateSelfProfile = { newName, newKelas ->
+            val cleanName = newName.trim()
+            if (cleanName.isBlank()) {
+                statusMessage = "Nama lengkap tidak boleh kosong."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("users").document(activeUser.uid)
+                        .update(
+                            mapOf(
+                                "fullName" to cleanName,
+                                "kelas" to newKelas.trim()
+                            )
+                        )
+                        .await()
+                    statusMessage = "Profil akun berhasil diperbarui."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan profil: ${e.message}"
+                }
+            }
+        },
+        onSaveWargaPiket = {
+            editingId,
+            hari,
+            namaPetugas,
+            kategoriJabatan,
+            kelas,
+            jabatan,
+            jamPiket,
+            areaPiket,
+            tugasPiket
+            ->
+            val canManageAll = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+            val isWaliKelas = activeUser.role == UserRole.WALI_KELAS
+            if (!canManageAll && !isWaliKelas) {
+                statusMessage = "Anda tidak memiliki izin mengubah jadwal Warga & Piket."
+                return@MainAppScreen
+            }
+            val cleanNama = namaPetugas.trim()
+            if (cleanNama.isBlank()) {
+                statusMessage = "Nama petugas / warga sekolah wajib diisi."
+                return@MainAppScreen
+            }
+            val finalKelas = if (isWaliKelas) activeUser.kelas.trim().ifBlank { kelas.trim() } else kelas.trim()
+
+            scope.launch {
+                try {
+                    val matchedUser = directoryUsers.firstOrNull {
+                        it.fullName.equals(cleanNama, ignoreCase = true) ||
+                            it.username.equals(cleanNama.removePrefix("@"), ignoreCase = true)
+                    }
+                    val dataMap = mapOf(
+                        "hari" to hari.trim().ifBlank { ESKUL_DAYS.first() },
+                        "namaPetugas" to cleanNama,
+                        "kategoriJabatan" to kategoriJabatan.trim().ifBlank { "Siswa" },
+                        "kelas" to finalKelas,
+                        "jabatan" to jabatan.trim(),
+                        "jamPiket" to jamPiket.trim(),
+                        "areaPiket" to areaPiket.trim(),
+                        "tugasPiket" to tugasPiket.trim(),
+                        "targetUid" to (matchedUser?.uid ?: "")
+                    )
+                    if (editingId.isNullOrBlank()) {
+                        db.collection("warga_piket").add(dataMap).await()
+                        statusMessage = "Jadwal piket $cleanNama berhasil disimpan."
+                    } else {
+                        db.collection("warga_piket").document(editingId).set(dataMap).await()
+                        statusMessage = "Jadwal piket $cleanNama berhasil diperbarui."
+                    }
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan jadwal piket: ${e.message}"
+                }
+            }
+        },
+        onDeleteWargaPiket = { item ->
+            val canManageAll = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH)
+            val isWaliKelas = activeUser.role == UserRole.WALI_KELAS &&
+                item.kelas.equals(activeUser.kelas, ignoreCase = true)
+            if (!canManageAll && !isWaliKelas) {
+                statusMessage = "Anda tidak memiliki izin menghapus data piket ini."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("warga_piket").document(item.id).delete().await()
+                    statusMessage = "Jadwal piket ${item.namaPetugas} dihapus."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menghapus data piket: ${e.message}"
+                }
+            }
+        },
+        onSyncAbsensiAndPiket = { targets: List<PiketSyncTarget>, status: AttendanceStatus ->
+            val canSync = activeUser.role in listOf(
+                UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH, UserRole.WALI_KELAS
+            )
+            if (!canSync) {
+                statusMessage = "Hanya Admin Utama, Kepala Sekolah, atau Wali Kelas yang dapat menyinkronkan piket."
+                return@MainAppScreen
+            }
+            if (targets.isEmpty()) {
+                statusMessage = "Tidak ada petugas piket untuk disinkronkan."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val (tgl, jam) = nowFormattedWib()
+                    val cycle = currentAttendanceCycleKey()
+                    targets.forEach { t ->
+                        if (t.namaPetugas.isNotBlank()) {
+                            val docId = "${cycle}_${t.id.ifBlank { t.namaPetugas.lowercase().replace(" ", "_") }}"
+                            val absDoc = mapOf(
+                                "tanggal" to tgl,
+                                "jamMasuk" to jam,
+                                "cycleKey" to cycle,
+                                "kelas" to t.kelas,
+                                "siswaId" to t.targetUid,
+                                "siswaNama" to t.namaPetugas,
+                                "status" to status.name
+                            )
+                            db.collection("absensi").document(docId).set(absDoc).await()
+                        }
+                    }
+                    statusMessage = "${targets.size} petugas piket disinkronkan ke Absensi (${status.label})."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal sinkronisasi absensi: ${e.message}"
+                }
+            }
+        },
+        onSaveEskulPembina = { editingId, namaOrEmail, kategori, cabang, hari, waktu, lokasi ->
+            val canManage = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH, UserRole.GURU)
+            if (!canManage) {
+                statusMessage = "Anda tidak memiliki izin mengelola pembina eskul."
+                return@MainAppScreen
+            }
+            if (namaOrEmail.isBlank()) {
+                statusMessage = "Nama atau email pembina wajib diisi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val data = mapOf(
+                        "pembinaNamaOrEmail" to namaOrEmail.trim(),
+                        "kategoriPembina" to kategori.trim().ifBlank { "Guru" },
+                        "cabangEskul" to cabang.trim().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
+                        "hari" to hari.trim().ifBlank { ESKUL_DAYS.first() },
+                        "waktuWib" to waktu.trim().ifBlank { "14:00 WIB" },
+                        "lokasi" to lokasi.trim(),
+                        "isActiveAssigned" to true
+                    )
+                    if (editingId.isNullOrBlank()) {
+                        db.collection("eskul_pembina").add(data).await()
+                    } else {
+                        db.collection("eskul_pembina").document(editingId).set(data).await()
+                    }
+                    statusMessage = "Data pembina eskul disimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan pembina eskul: ${e.message}"
+                }
+            }
+        },
+        onDeleteEskulPembina = { item ->
+            scope.launch {
+                try {
+                    db.collection("eskul_pembina").document(item.id).delete().await()
+                    statusMessage = "Data pembina eskul dihapus."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menghapus pembina eskul: ${e.message}"
+                }
+            }
+        },
+        onSaveEskulPeserta = { editingId, namaSiswa, kelas, cabang ->
+            val cleanNama = namaSiswa.trim().ifBlank { activeUser.fullName }
+            if (cleanNama.isBlank()) {
+                statusMessage = "Nama siswa wajib diisi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val data = mapOf(
+                        "siswaUid" to activeUser.uid,
+                        "namaSiswa" to cleanNama,
+                        "kelas" to kelas.trim().ifBlank { ESKUL_CLASSES.first() },
+                        "cabangEskul" to cabang.trim().ifBlank { ESKUL_BRANCH_OPTIONS.first() }
+                    )
+                    if (editingId.isNullOrBlank()) {
+                        db.collection("eskul_peserta").add(data).await()
+                    } else {
+                        db.collection("eskul_peserta").document(editingId).set(data).await()
+                    }
+                    statusMessage = "Peserta eskul $cleanNama tersimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan peserta eskul: ${e.message}"
+                }
+            }
+        },
+        onDeleteEskulPeserta = { item ->
+            scope.launch {
+                try {
+                    db.collection("eskul_peserta").document(item.id).delete().await()
+                    statusMessage = "Peserta eskul dihapus."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menghapus peserta eskul: ${e.message}"
+                }
+            }
+        },
+        onSaveEskulDokumentasi = { cabang, kelompok, fotoBase64, namaFile, catatan ->
+            if (catatan.isBlank() && fotoBase64.isBlank()) {
+                statusMessage = "Isi catatan atau pilih foto dokumentasi eskul."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val data = mapOf(
+                        "cabangEskul" to cabang.trim().ifBlank { ESKUL_BRANCH_OPTIONS.first() },
+                        "namaSiswaAtauKelompok" to kelompok.trim(),
+                        "fotoBase64" to fotoBase64,
+                        "namaFileFoto" to namaFile,
+                        "catatanKemajuan" to catatan.trim(),
+                        "authorName" to activeUser.fullName.ifBlank { activeUser.username },
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                    db.collection("eskul_dokumentasi").add(data).await()
+                    statusMessage = "Dokumentasi eskul berhasil diunggah."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal mengunggah dokumentasi eskul: ${e.message}"
+                }
+            }
+        },
+        onSaveMading = { editingId, kategori, judul, karyaOleh, kelas, isi, fotoBase64, namaFile ->
+            if (judul.isBlank() || isi.isBlank()) {
+                statusMessage = "Judul dan isi mading wajib diisi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val (tgl, jam) = nowFormattedWib()
+                    val data = mapOf(
+                        "kategori" to kategori.trim().ifBlank { "Mading Kelas" },
+                        "judul" to judul.trim(),
+                        "karyaOleh" to karyaOleh.trim().ifBlank { activeUser.fullName },
+                        "kelas" to kelas.trim(),
+                        "isi" to isi.trim(),
+                        "fotoBase64" to fotoBase64,
+                        "namaFileFoto" to namaFile,
+                        "authorUid" to activeUser.uid,
+                        "authorRole" to activeUser.role.label,
+                        "tanggalLabel" to tgl,
+                        "waktuLabel" to jam,
+                        "createdAt" to System.currentTimeMillis()
+                    )
+                    if (editingId.isNullOrBlank()) {
+                        db.collection("mading").add(data).await()
+                        statusMessage = "Karya mading berhasil dipublikasikan."
+                    } else {
+                        db.collection("mading").document(editingId).set(data).await()
+                        statusMessage = "Karya mading berhasil diperbarui."
+                    }
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan mading: ${e.message}"
+                }
+            }
+        },
+        onDeleteMading = { item ->
+            val canDelete = activeUser.role in listOf(UserRole.ADMIN_UTAMA, UserRole.KEPALA_SEKOLAH) ||
+                item.authorUid == activeUser.uid
+            if (!canDelete) {
+                statusMessage = "Anda tidak memiliki izin menghapus mading ini."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("mading").document(item.id).delete().await()
+                    statusMessage = "Mading dihapus."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menghapus mading: ${e.message}"
+                }
+            }
+        },
+        onCreateEskul = { namaEskul, pembina, jadwal, keterangan ->
+            if (namaEskul.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("eskul").add(
+                        mapOf(
+                            "namaEskul" to namaEskul.trim(),
+                            "pembina" to pembina.trim(),
+                            "jadwal" to jadwal.trim(),
+                            "keterangan" to keterangan.trim()
+                        )
+                    ).await()
+                    statusMessage = "Data eskul tersimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan eskul: ${e.message}"
+                }
+            }
+        },
+        onCreateMading = { kategori, judul, karyaOleh, kelas, isi ->
+            if (judul.isBlank() || isi.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    val (tgl, jam) = nowFormattedWib()
+                    db.collection("mading").add(
+                        mapOf(
+                            "kategori" to kategori.trim().ifBlank { "Mading Kelas" },
+                            "judul" to judul.trim(),
+                            "karyaOleh" to karyaOleh.trim().ifBlank { activeUser.fullName },
+                            "kelas" to kelas.trim(),
+                            "isi" to isi.trim(),
+                            "authorUid" to activeUser.uid,
+                            "authorRole" to activeUser.role.label,
+                            "tanggalLabel" to tgl,
+                            "waktuLabel" to jam,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                    statusMessage = "Mading dipublikasikan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan mading: ${e.message}"
+                }
+            }
+        },
+        onCreatePengumuman = { judul, isi ->
+            if (activeUser.role == UserRole.SISWA) {
+                statusMessage = "Siswa tidak dapat membuat pengumuman baru."
+                return@MainAppScreen
+            }
+            if (judul.isBlank() || isi.isBlank()) {
+                statusMessage = "Judul dan isi pengumuman wajib diisi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("pengumuman").add(
+                        mapOf(
+                            "judul" to judul.trim(),
+                            "isi" to isi.trim(),
+                            "authorName" to activeUser.fullName.ifBlank { activeUser.username },
+                            "authorRole" to activeUser.role.label
+                        )
+                    ).await()
+                    statusMessage = "Pengumuman dipublikasikan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal membuat pengumuman: ${e.message}"
+                }
+            }
+        },
+        onCreateBelajarDaring = { kelas, mapel, judulMateri, tautanAtauTugas ->
+            if (judulMateri.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("belajar_daring").add(
+                        mapOf(
+                            "kelas" to kelas.trim(),
+                            "mapel" to mapel.trim(),
+                            "judulMateri" to judulMateri.trim(),
+                            "tautanAtauTugas" to tautanAtauTugas.trim(),
+                            "guruNama" to activeUser.fullName
+                        )
+                    ).await()
+                    statusMessage = "Materi belajar daring disimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan materi: ${e.message}"
+                }
+            }
+        },
+        onCreatePerpustakaan = { kodeBuku, judulBuku, penulis, kategori ->
+            if (judulBuku.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("perpustakaan").add(
+                        mapOf(
+                            "kodeBuku" to kodeBuku.trim(),
+                            "judulBuku" to judulBuku.trim(),
+                            "penulis" to penulis.trim(),
+                            "kategori" to kategori.trim(),
+                            "statusTersedia" to "Tersedia"
+                        )
+                    ).await()
+                    statusMessage = "Koleksi perpustakaan disimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan buku: ${e.message}"
+                }
+            }
+        },
+        onCreateUlanganUan = { kelas, mapel, jenisUjian, tanggalWaktu, tautanAtauRuang ->
+            if (mapel.isBlank() && jenisUjian.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("ulangan_uan").add(
+                        mapOf(
+                            "kelas" to kelas.trim(),
+                            "mapel" to mapel.trim(),
+                            "jenisUjian" to jenisUjian.trim(),
+                            "tanggalWaktu" to tanggalWaktu.trim(),
+                            "tautanAtauRuang" to tautanAtauRuang.trim()
+                        )
+                    ).await()
+                    statusMessage = "Jadwal ulangan/ujian disimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan jadwal ujian: ${e.message}"
+                }
+            }
+        },
+        onCreateAbsensi = { kelas, siswaId, siswaNama, _, status ->
+            val cleanNama = siswaNama.trim()
+            if (cleanNama.isBlank()) {
+                statusMessage = "Nama wajib diisi untuk mencatat absensi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val (tgl, jam) = nowFormattedWib()
+                    val cycle = currentAttendanceCycleKey()
+                    val targetId = siswaId.ifBlank { activeUser.uid }
+                    val docId = "${cycle}_${targetId}_${cleanNama.lowercase().replace(" ", "_")}"
+                    db.collection("absensi").document(docId).set(
+                        mapOf(
+                            "tanggal" to tgl,
+                            "jamMasuk" to jam,
+                            "cycleKey" to cycle,
+                            "kelas" to kelas.trim(),
+                            "siswaId" to targetId,
+                            "siswaNama" to cleanNama,
+                            "status" to status.name
+                        )
+                    ).await()
+                    statusMessage = "Absensi $cleanNama (${status.label}) tersimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan absensi: ${e.message}"
+                }
+            }
+        },
+        onCreateNilai = { kelas, mapel, siswaId, siswaNama, jenisPenilaian, skor ->
+            if (siswaNama.isBlank() || mapel.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("nilai").add(
+                        mapOf(
+                            "kelas" to kelas.trim(),
+                            "mapel" to mapel.trim(),
+                            "siswaId" to siswaId.trim(),
+                            "siswaNama" to siswaNama.trim(),
+                            "jenisPenilaian" to jenisPenilaian.trim(),
+                            "skor" to skor
+                        )
+                    ).await()
+                    statusMessage = "Nilai ${siswaNama.trim()} tersimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan nilai: ${e.message}"
+                }
+            }
+        },
+        onCreateBansos = { program, siswaId, siswaNama, kelas, statusPenyaluran, catatan ->
+            if (siswaNama.isBlank()) return@MainAppScreen
+            scope.launch {
+                try {
+                    db.collection("bansos").add(
+                        mapOf(
+                            "program" to program.trim(),
+                            "siswaId" to siswaId.trim(),
+                            "siswaNama" to siswaNama.trim(),
+                            "kelas" to kelas.trim(),
+                            "statusPenyaluran" to statusPenyaluran.trim(),
+                            "catatan" to catatan.trim()
+                        )
+                    ).await()
+                    statusMessage = "Data program ${program.trim()} tersimpan."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menyimpan data program: ${e.message}"
+                }
+            }
+        },
+        onCreateForumPost = { title, category, content ->
+            val cleanTitle = title.trim()
+            val cleanContent = content.trim()
+            if (cleanTitle.isBlank() || cleanContent.isBlank()) {
+                statusMessage = "Judul dan isi diskusi wajib diisi."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("forum_posts").add(
+                        mapOf(
+                            "title" to cleanTitle,
+                            "content" to cleanContent,
+                            "category" to category.trim().ifBlank { "Umum" },
+                            "authorUid" to activeUser.uid,
+                            "authorName" to activeUser.fullName.ifBlank { activeUser.username },
+                            "authorRole" to activeUser.role.label,
+                            "authorKelas" to activeUser.kelas,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                    statusMessage = "Topik diskusi berhasil dikirim."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal mengirim topik forum: ${e.message}"
+                }
+            }
+        },
+        onReplyForumPost = { postId, replyContent ->
+            val cleanReply = replyContent.trim()
+            if (postId.isBlank() || cleanReply.isBlank()) {
+                statusMessage = "Tulis balasan terlebih dahulu."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    db.collection("forum_replies").add(
+                        mapOf(
+                            "postId" to postId,
+                            "content" to cleanReply,
+                            "authorUid" to activeUser.uid,
+                            "authorName" to activeUser.fullName.ifBlank { activeUser.username },
+                            "authorRole" to activeUser.role.label,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                    statusMessage = "Balasan diskusi terkirim."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal mengirim balasan: ${e.message}"
+                }
+            }
+        },
+        onDeleteForumPost = { postId ->
+            scope.launch {
+                try {
+                    db.collection("forum_posts").document(postId).delete().await()
+                    statusMessage = "Topik forum dihapus."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menghapus topik forum: ${e.message}"
+                }
+            }
+        },
+        onSendFriendRequest = { targetUser ->
+            if (targetUser.uid == activeUser.uid) return@MainAppScreen
+            scope.launch {
+                try {
+                    val reqId = "${activeUser.uid}_${targetUser.uid}"
+                    db.collection("friend_requests").document(reqId).set(
+                        mapOf(
+                            "fromUid" to activeUser.uid,
+                            "fromName" to activeUser.fullName.ifBlank { activeUser.username },
+                            "fromUsername" to activeUser.username,
+                            "fromKelas" to activeUser.kelas,
+                            "fromRole" to activeUser.role.name,
+                            "toUid" to targetUser.uid,
+                            "toName" to targetUser.fullName.ifBlank { targetUser.username },
+                            "toUsername" to targetUser.username,
+                            "status" to FriendRequestStatus.PENDING.name,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                    ).await()
+                    statusMessage = "Permintaan pertemanan dikirim ke ${targetUser.fullName}."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal mengirim permintaan pertemanan: ${e.message}"
+                }
+            }
+        },
+        onAcceptFriendRequest = { req ->
+            scope.launch {
+                try {
+                    val now = System.currentTimeMillis()
+                    db.collection("users").document(activeUser.uid)
+                        .collection("friends").document(req.fromUid)
+                        .set(
+                            mapOf(
+                                "uid" to req.fromUid,
+                                "fullName" to req.fromName,
+                                "username" to req.fromUsername,
+                                "role" to req.fromRole.name,
+                                "kelas" to req.fromKelas,
+                                "since" to now
+                            )
+                        ).await()
+                    db.collection("users").document(req.fromUid)
+                        .collection("friends").document(activeUser.uid)
+                        .set(
+                            mapOf(
+                                "uid" to activeUser.uid,
+                                "fullName" to activeUser.fullName.ifBlank { activeUser.username },
+                                "username" to activeUser.username,
+                                "role" to activeUser.role.name,
+                                "kelas" to activeUser.kelas,
+                                "since" to now
+                            )
+                        ).await()
+                    db.collection("friend_requests").document(req.id)
+                        .update("status", FriendRequestStatus.ACCEPTED.name)
+                        .await()
+                    statusMessage = "Pertemanan dengan ${req.fromName} diterima."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menerima permintaan pertemanan: ${e.message}"
+                }
+            }
+        },
+        onRejectFriendRequest = { req ->
+            scope.launch {
+                try {
+                    db.collection("friend_requests").document(req.id)
+                        .update("status", FriendRequestStatus.REJECTED.name)
+                        .await()
+                    statusMessage = "Permintaan pertemanan dari ${req.fromName} ditolak."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menolak permintaan pertemanan: ${e.message}"
+                }
+            }
+        },
+        onAddFriendByQrPayload = { payload ->
+            val clean = payload.trim()
+            if (clean.isBlank()) {
+                statusMessage = "Masukkan kode QR teman terlebih dahulu."
+                return@MainAppScreen
+            }
+            val targetUid = clean.removePrefix("pancawati.sdn:user:").trim()
+            val foundUser = directoryUsers.firstOrNull {
+                it.uid.equals(targetUid, ignoreCase = true) ||
+                    it.username.equals(clean.removePrefix("@"), ignoreCase = true)
+            }
+            if (foundUser == null) {
+                statusMessage = "Pengguna dari kode QR tidak ditemukan."
+                return@MainAppScreen
+            }
+            if (foundUser.uid == activeUser.uid) {
+                statusMessage = "Itu adalah kode QR akun Anda sendiri."
+                return@MainAppScreen
+            }
+            scope.launch {
+                try {
+                    val now = System.currentTimeMillis()
+                    db.collection("users").document(activeUser.uid)
+                        .collection("friends").document(foundUser.uid)
+                        .set(
+                            mapOf(
+                                "uid" to foundUser.uid,
+                                "fullName" to foundUser.fullName,
+                                "username" to foundUser.username,
+                                "email" to foundUser.email,
+                                "role" to foundUser.role.name,
+                                "kelas" to foundUser.kelas,
+                                "since" to now
+                            )
+                        ).await()
+                    statusMessage = "${foundUser.fullName} ditambahkan ke daftar teman."
+                } catch (e: Exception) {
+                    statusMessage = "Gagal menambah teman dari QR: ${e.message}"
+                }
+            }
+        },
+        onLogout = {
+            scope.launch {
+                auth.signOut()
+                currentUserProfile = null
+                statusMessage = null
+            }
+        }
+    )
 }
