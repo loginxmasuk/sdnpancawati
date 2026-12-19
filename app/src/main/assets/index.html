@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>SDN PANCAWATI</title>
+  <style>
+    :root {
+      --pw-primary: #1e3a8a;
+      --pw-primary-dark: #172554;
+      --pw-accent: #0f766e;
+      --pw-bg: #f1f5f9;
+      --pw-surface: #ffffff;
+      --pw-border: #cbd5e1;
+      --pw-text: #0f172a;
+      --pw-muted: #475569;
+      --pw-danger: #dc2626;
+      --pw-warning: #d97706;
+      --pw-success: #16a34a;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--pw-bg);
+      color: var(--pw-text);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+      min-height: 100vh;
+    }
+
+    .pw-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 2000;
+      height: 60px;
+      background: var(--pw-primary);
+      color: #ffffff;
+      display: grid;
+      grid-template-columns: 48px 1fr 48px;
+      align-items: center;
+      padding: 0 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.22);
+    }
+
+    .pw-menu-btn,
+    .pw-home-btn {
+      position: relative;
+      z-index: 2005;
+      width: 42px;
+      height: 42px;
+      padding: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(255, 255, 255, 0.16);
+      border: 1px solid rgba(255, 255, 255, 0.34);
+      color: #ffffff;
+      border-radius: 10px;
+      cursor: pointer;
+      touch-action: manipulation;
+      user-select: none;
+    }
+
+    .pw-menu-btn:active,
+    .pw-home-btn:active {
+      transform: scale(0.96);
+      background: rgba(255, 255, 255, 0.28);
+    }
+
+    .pw-lines-3 {
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      width: 18px;
+      height: 13px;
+      pointer-events: none;
+    }
+
+    .pw-lines-3 span {
+      display: block;
+      width: 100%;
+      height: 2px;
+      background: #ffffff;
+      border-radius: 2px;
+    }
+
+    .pw-brand-center {
+      text-align: center;
+      font-size: 1.05rem;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      padding: 0 8px;
+      color: #ffffff;
+    }
+
+    .pw-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      z-index: 2050;
+      display: none;
+    }
+
+    .pw-backdrop.is-open {
+      display: block;
+    }
+
+    .pw-drawer {
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 84%;
+      max-width: 320px;
+      background: #f1f5f9;
+      z-index: 2100;
+      display: none;
+      flex-direction: column;
+      box-shadow: 6px 0 28px rgba(15, 23, 42, 0.28);
+    }
+
+    .pw-drawer.is-open {
+      display: flex;
+    }
+
+    .pw-drawer-head {
+      height: 60px;
+      background: var(--pw-primary-dark);
+      color: #ffffff;
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 800;
+      font-size: 0.96rem;
+      letter-spacing: 0.4px;
+    }
+
+    .pw-drawer-close {
+      background: rgba(255, 255, 255, 0.14);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      color: #ffffff;
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      font-size: 1.15rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .pw-nav-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px 12px 20px;
+      list-style: none;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .pw-nav-item {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      text-align: left;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid #e2e8f0;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 0.98rem;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+      cursor: pointer;
+      touch-action: manipulation;
+    }
+
+    .pw-nav-item.active {
+      background: #ffffff;
+      border-color: var(--pw-primary);
+      color: var(--pw-primary);
+      box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);
+    }
+
+    .pw-nav-icon {
+      font-size: 1.2rem;
+      width: 26px;
+      text-align: center;
+      flex-shrink: 0;
+    }
+
+    .pw-main {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .pw-section {
+      display: none;
+    }
+
+    .pw-section.is-active {
+      display: block;
+    }
+
+    .pw-card {
+      background: var(--pw-surface);
+      border: 1px solid var(--pw-border);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
+    }
+
+    .pw-grid {
+      display: grid;
+      gap: 12px;
+    }
+
+    .pw-grid-3 {
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    }
+
+    .pw-label {
+      display: block;
+      font-size: 0.86rem;
+      font-weight: 700;
+      margin-bottom: 6px;
+      color: var(--pw-text);
+    }
+
+    .pw-input {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid var(--pw-border);
+      border-radius: 10px;
+      font-size: 0.95rem;
+      background: #ffffff;
+      color: var(--pw-text);
+    }
+
+    .pw-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 16px;
+      border-radius: 10px;
+      border: none;
+      background: var(--pw-primary);
+      color: #ffffff;
+      font-weight: 700;
+      font-size: 0.94rem;
+      cursor: pointer;
+    }
+
+    .pw-btn:active {
+      background: var(--pw-primary-dark);
+    }
+
+    .pw-stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    .pw-stat {
+      border: 1px solid var(--pw-border);
+      border-radius: 12px;
+      padding: 16px;
+      background: #ffffff;
+    }
+
+    .pw-stat-label {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--pw-muted);
+      letter-spacing: 0.4px;
+    }
+
+    .pw-stat-val {
+      font-size: 1.55rem;
+      font-weight: 800;
+      margin-top: 6px;
+      color: var(--pw-primary);
+    }
+
+    @media print {
+      .pw-no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="pw-topbar pw-no-print">
+    <button type="button" class="pw-menu-btn" id="pwBtnOpenMenu" onclick="window.__pwToggleMenu && window.__pwToggleMenu(true)" aria-label="Buka Menu Aplikasi">
+      <span class="pw-lines-3" aria-hidden="true">
+        <span></span>
+        <span></span>
+        <span></span>
+      </span>
+    </button>
+    <div class="pw-brand-center" id="pwHeaderSchoolName">SDN PANCAWATI</div>
+    <button type="button" class="pw-home-btn" id="pwBtnGoHome" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-beranda')" aria-label="Kembali ke Beranda" title="Beranda">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M3 10.5L12 3l9 7.5"></path>
+        <path d="M5 9.5V20h14V9.5"></path>
+        <path d="M9.5 20v-6h5v6"></path>
+      </svg>
+    </button>
+  </header>
+
+  <div class="pw-backdrop pw-no-print" id="pwBackdrop" onclick="window.__pwToggleMenu && window.__pwToggleMenu(false)"></div>
+
+  <aside class="pw-drawer pw-no-print" id="pwDrawer" aria-hidden="true">
+    <div class="pw-drawer-head">
+      <span id="pwDrawerTitle">MENU SDN PANCAWATI</span>
+      <button type="button" class="pw-drawer-close" id="pwBtnCloseMenu" onclick="window.__pwToggleMenu && window.__pwToggleMenu(false)" aria-label="Tutup Menu">&#10005;</button>
+    </div>
+    <ul class="pw-nav-list" id="pwNavList">
+      <li><button type="button" class="pw-nav-item" data-sec="sec-absensi" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-absensi', this)"><span class="pw-nav-icon">&#9989;</span>Absensi</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-akun" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-akun', this)"><span class="pw-nav-icon">&#128100;</span>Akun Saya</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-belajar" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-belajar', this)"><span class="pw-nav-icon">&#128218;</span>Belajar Daring</button></li>
+      <li><button type="button" class="pw-nav-item active" data-sec="sec-beranda" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-beranda', this)"><span class="pw-nav-icon">&#127968;</span>Beranda</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-ekskul" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-ekskul', this)"><span class="pw-nav-icon">&#127941;</span>Ekskul</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-bansos" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-bansos', this)"><span class="pw-nav-icon">&#127873;</span>KIP, MBG &amp; Bansos</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-mading" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-mading', this)"><span class="pw-nav-icon">&#128444;&#65039;</span>Mading</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-admin" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-admin', this)"><span class="pw-nav-icon">&#9881;&#65039;</span>Panel Admin</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-pengumuman" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-pengumuman', this)"><span class="pw-nav-icon">&#128226;</span>Pengumuman</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-perpustakaan" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-perpustakaan', this)"><span class="pw-nav-icon">&#128214;</span>Perpustakaan Digital</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-ulangan" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-ulangan', this)"><span class="pw-nav-icon">&#128221;</span>Ulangan &amp; Ujian</button></li>
+      <li><button type="button" class="pw-nav-item" data-sec="sec-warga" onclick="window.__pwSelectSection && window.__pwSelectSection('sec-warga', this)"><span class="pw-nav-icon">&#128101;</span>Warga &amp; Piket</button></li>
+    </ul>
+  </aside>
+
+  <main class="pw-main" id="pwMain">
+    <section id="sec-beranda" class="pw-section is-active">
+      <div class="pw-card">
+        <h2 style="margin:0 0 6px;color:var(--pw-primary);">Sistem Informasi Manajemen <span id="pwHeroSchoolName">SDN PANCAWATI</span></h2>
+        <p style="margin:0;color:var(--pw-muted);">Masuk sebagai Admin Utama.</p>
+        <div class="pw-stat-grid">
+          <div class="pw-stat"><div class="pw-stat-label">BANK SOAL AKTIF</div><div class="pw-stat-val" id="statSoal">0 Soal</div></div>
+          <div class="pw-stat"><div class="pw-stat-label">KOLEKSI PERPUSTAKAAN</div><div class="pw-stat-val" id="statBuku">0 Buku</div></div>
+          <div class="pw-stat"><div class="pw-stat-label">FOTO MADING TERSIMPAN</div><div class="pw-stat-val" id="statMading">0 Foto</div></div>
+          <div class="pw-stat"><div class="pw-stat-label">HASIL UJIAN DARING</div><div class="pw-stat-val" id="statUjian">0 Setoran</div></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="sec-absensi" class="pw-section"><div class="pw-card"><h3>Absensi</h3><p>Modul absensi harian.</p></div></section>
+    <section id="sec-akun" class="pw-section"><div class="pw-card"><h3>Akun Saya</h3><p>Informasi profil pengguna.</p></div></section>
+    <section id="sec-belajar" class="pw-section"><div class="pw-card"><h3>Belajar Daring</h3><p>Materi pembelajaran daring.</p></div></section>
+    <section id="sec-ekskul" class="pw-section"><div class="pw-card"><h3>Ekskul</h3><p>Kegiatan ekstrakurikuler.</p></div></section>
+    <section id="sec-bansos" class="pw-section"><div class="pw-card"><h3>KIP, MBG &amp; Bansos</h3><p>Data bantuan pendidikan.</p></div></section>
+    <section id="sec-mading" class="pw-section"><div class="pw-card"><h3>Mading</h3><p>Galeri mading sekolah.</p></div></section>
+    <section id="sec-pengumuman" class="pw-section"><div class="pw-card"><h3>Pengumuman</h3><p>Informasi terbaru sekolah.</p></div></section>
+    <section id="sec-perpustakaan" class="pw-section"><div class="pw-card"><h3>Perpustakaan Digital</h3><p>Koleksi buku digital.</p></div></section>
+    <section id="sec-ulangan" class="pw-section"><div class="pw-card"><h3>Ulangan &amp; Ujian</h3><p>Bank soal dan evaluasi.</p></div></section>
+    <section id="sec-warga" class="pw-section"><div class="pw-card"><h3>Warga &amp; Piket</h3><p>Daftar warga sekolah dan jadwal piket.</p></div></section>
+
+    <section id="sec-admin" class="pw-section">
+      <div class="pw-card">
+        <h3 style="margin-top:0;">Panel Admin Utama</h3>
+        <div class="pw-grid pw-grid-3" style="margin-bottom:14px;">
+          <div>
+            <label class="pw-label" for="adminSchoolName">Nama Sekolah (Header &amp; Drawer)</label>
+            <input type="text" class="pw-input" id="adminSchoolName" value="SDN PANCAWATI" placeholder="Contoh: SDN PANCAWATI">
+          </div>
+          <div>
+            <label class="pw-label" for="adminHeaderColor">Warna Header &amp; Tombol Utama</label>
+            <input type="color" class="pw-input" id="adminHeaderColor" value="#1e3a8a" style="height:42px;padding:4px;">
+          </div>
+          <div>
+            <label class="pw-label" for="adminHeaderDarkColor">Warna Header Drawer &amp; Aksen Gelap</label>
+            <input type="color" class="pw-input" id="adminHeaderDarkColor" value="#172554" style="height:42px;padding:4px;">
+          </div>
+        </div>
+        <div class="pw-grid pw-grid-3" style="margin-bottom:14px;">
+          <div>
+            <label class="pw-label" for="adminGoogleClientId">Google Client ID (Opsional)</label>
+            <input type="text" class="pw-input" id="adminGoogleClientId" placeholder="Masukkan Client ID">
+          </div>
+        </div>
+        <button type="button" class="pw-btn" onclick="window.simpanKonfigurasiAdmin()">Simpan Konfigurasi</button>
+        <span id="adminSaveStatus" style="margin-left:10px;font-size:0.9rem;color:var(--pw-success);"></span>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      const STORAGE_KEYS = {
+        schoolName: 'sim_pw_school_name_v2',
+        headerColor: 'sim_pw_header_color_v2',
+        headerDarkColor: 'sim_pw_header_dark_color_v2'
+      };
+
+      const byId = (id) => document.getElementById(id);
+
+      function getSchoolBranding() {
+        const schoolName = (localStorage.getItem(STORAGE_KEYS.schoolName) || 'SDN PANCAWATI').trim() || 'SDN PANCAWATI';
+        const primary = (localStorage.getItem(STORAGE_KEYS.headerColor) || '#1e3a8a').trim() || '#1e3a8a';
+        const dark = (localStorage.getItem(STORAGE_KEYS.headerDarkColor) || '#172554').trim() || '#172554';
+        return { schoolName, primary, dark };
+      }
+
+      function applySchoolBranding() {
+        const { schoolName, primary, dark } = getSchoolBranding();
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty('--pw-primary', primary);
+        rootStyle.setProperty('--pw-primary-dark', dark);
+
+        const headerBrand = byId('pwHeaderSchoolName');
+        const heroBrand = byId('pwHeroSchoolName');
+        const drawerTitle = byId('pwDrawerTitle');
+        const nameInput = byId('adminSchoolName');
+        const colorInput = byId('adminHeaderColor');
+        const darkInput = byId('adminHeaderDarkColor');
+
+        if (headerBrand) headerBrand.textContent = schoolName;
+        if (heroBrand) heroBrand.textContent = schoolName;
+        if (drawerTitle) drawerTitle.textContent = 'MENU ' + schoolName.toUpperCase();
+        if (nameInput && document.activeElement !== nameInput) nameInput.value = schoolName;
+        if (colorInput && document.activeElement !== colorInput) colorInput.value = primary;
+        if (darkInput && document.activeElement !== darkInput) darkInput.value = dark;
+        document.title = schoolName;
+      }
+
+      window.__pwToggleMenu = function (forceOpen) {
+        const drawer = byId('pwDrawer');
+        const backdrop = byId('pwBackdrop');
+        if (!drawer || !backdrop) return;
+        const shouldOpen = typeof forceOpen === 'boolean' ? forceOpen : !drawer.classList.contains('is-open');
+        drawer.classList.toggle('is-open', shouldOpen);
+        backdrop.classList.toggle('is-open', shouldOpen);
+        drawer.setAttribute('aria-hidden', String(!shouldOpen));
+      };
+
+      window.__pwSelectSection = function (secId, triggerEl) {
+        const sections = document.querySelectorAll('.pw-section');
+        sections.forEach((sec) => sec.classList.toggle('is-active', sec.id === secId));
+
+        const navItems = document.querySelectorAll('.pw-nav-item');
+        navItems.forEach((item) => {
+          const isMatch = triggerEl ? item === triggerEl : item.getAttribute('data-sec') === secId;
+          item.classList.toggle('active', isMatch);
+        });
+
+        window.__pwToggleMenu(false);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      };
+
+      window.simpanKonfigurasiAdmin = function () {
+        const schoolNameVal = (byId('adminSchoolName')?.value || 'SDN PANCAWATI').trim() || 'SDN PANCAWATI';
+        const headerColorVal = (byId('adminHeaderColor')?.value || '#1e3a8a').trim() || '#1e3a8a';
+        const headerDarkVal = (byId('adminHeaderDarkColor')?.value || '#172554').trim() || '#172554';
+
+        localStorage.setItem(STORAGE_KEYS.schoolName, schoolNameVal);
+        localStorage.setItem(STORAGE_KEYS.headerColor, headerColorVal);
+        localStorage.setItem(STORAGE_KEYS.headerDarkColor, headerDarkVal);
+        applySchoolBranding();
+
+        const statusEl = byId('adminSaveStatus');
+        if (statusEl) {
+          statusEl.textContent = 'Konfigurasi tersimpan.';
+          setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        }
+      };
+
+      function initApp() {
+        applySchoolBranding();
+      }
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initApp);
+      } else {
+        initApp();
+      }
+    })();
+  </script>
+</body>
+</html>
