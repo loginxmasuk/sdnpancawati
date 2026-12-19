@@ -493,5 +493,50 @@
       }
     })();
   </script>
+  
+  <script>
+  (function () {
+    function syncShellLayout() {
+      // 1. Sembunyikan header putih lama yang berisi tombol "Keluar" atau "MENU"
+      document.querySelectorAll('header, nav, .topbar, .header, [class*="header"]').forEach((el) => {
+        if (el.id === 'pwDrawer' || el.closest('#pwDrawer') || el.classList.contains('pw-topbar')) return;
+        const txt = (el.textContent || '');
+        if (txt.includes('Keluar') && txt.includes('MENU')) {
+          el.style.setProperty('display', 'none', 'important');
+        }
+      });
+
+      // 2. Sembunyikan blok daftar kapsul lama "MENU (A-Z)" di luar #pwDrawer
+      document.querySelectorAll('*').forEach((el) => {
+        if (el.closest('#pwDrawer') || el.closest('.pw-topbar')) return;
+        if (el.children && el.children.length <= 2) {
+          const t = (el.textContent || '').trim().toUpperCase();
+          if (t === 'MENU (A-Z)') {
+            const box = el.closest('section, div, aside, nav') || el;
+            if (box && !box.contains(document.getElementById('pwMain'))) {
+              box.style.setProperty('display', 'none', 'important');
+            }
+          }
+        }
+      });
+
+      // 3. Pastikan header baru (.pw-topbar) selalu tampil di atas
+      const topbar = document.querySelector('.pw-topbar');
+      if (topbar) {
+        topbar.style.setProperty('display', 'grid', 'important');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', syncShellLayout);
+    window.addEventListener('load', () => {
+      syncShellLayout();
+      setTimeout(syncShellLayout, 400);
+    });
+
+    const obs = new MutationObserver(() => syncShellLayout());
+    obs.observe(document.documentElement, { childList: true, subtree: true });
+  })();
+</script>
+
 </body>
 </html>
