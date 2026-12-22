@@ -2,12 +2,19 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // =========================================================
+    // Helper Functions
+    // =========================================================
     function isSignedIn() {
       return request.auth != null;
     }
 
     function userDocPath(uid) {
       return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function adminDocPath(uid) {
+      return /databases/$(database)/documents/admins/$(uid);
     }
 
     function hasUserProfile() {
@@ -38,6 +45,7 @@ service cloud.firestore {
     function isAdmin() {
       return isSignedIn() && (
         (isActiveUser() && userRole() == "ADMIN_UTAMA") ||
+        exists(adminDocPath(request.auth.uid)) ||
         (
           "email" in request.auth.token &&
           request.auth.token.email == "sdnpancawatiku@gmail.com"
@@ -85,6 +93,22 @@ service cloud.firestore {
       ];
     }
 
+    // =========================================================
+    // Konfigurasi Dinamis & Admin
+    // =========================================================
+    match /config/app_settings {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == adminUid);
+      allow write: if isAdmin();
+    }
+
+    // =========================================================
+    // Akun, Username & Profil Pengguna
+    // =========================================================
     match /usernames/{username} {
       // Hanya dipakai untuk menerjemahkan username -> email saat login (tanpa data sensitif)
       allow read: if true;
@@ -124,18 +148,20 @@ service cloud.firestore {
       );
 
       allow delete: if isAdmin();
+
+      // Data privat per pengguna (non-password)
+      match /private/{docId} {
+        allow read, write: if isSignedIn() && request.auth.uid == userId;
+      }
     }
 
+    // =========================================================
+    // Konten Sekolah, Akademik & Administrasi
+    // =========================================================
     match /mading/{docId} {
       allow read: if isActiveUser() || isAdmin();
       allow create: if isActiveUser() || isAdmin();
-      allow update: if isFullControl() ||
-        (isWaliKelas() && (
-          resource.data.authorUid == request.auth.uid ||
-          resource.data.kelas == userKelas()
-        )) ||
-        (isSignedIn() && resource.data.authorUid == request.auth.uid);
-      allow delete: if isFullControl() ||
+      allow update, delete: if isFullControl() ||
         (isWaliKelas() && (
           resource.data.authorUid == request.auth.uid ||
           resource.data.kelas == userKelas()
@@ -220,6 +246,9 @@ service cloud.firestore {
       allow create, update, delete: if isBansosManager() || isAdmin();
     }
 
+    // =========================================================
+    // Forum & Pertemanan
+    // =========================================================
     match /forum_posts/{postId} {
       allow read: if isActiveUser() || isAdmin();
       allow create: if isActiveUser() || isAdmin();
@@ -237,12 +266,7 @@ service cloud.firestore {
     match /friend_requests/{reqId} {
       allow read: if isActiveUser() || isAdmin();
       allow create: if isSignedIn() && request.resource.data.fromUid == request.auth.uid;
-      allow update: if isSignedIn() && (
-        resource.data.toUid == request.auth.uid ||
-        resource.data.fromUid == request.auth.uid ||
-        isAdmin()
-      );
-      allow delete: if isSignedIn() && (
+      allow update, delete: if isSignedIn() && (
         resource.data.fromUid == request.auth.uid ||
         resource.data.toUid == request.auth.uid ||
         isAdmin()
@@ -260,6 +284,13 @@ service cloud.firestore {
         request.auth.uid == ownerUid ||
         isAdmin()
       );
+    }
+
+    // =========================================================
+    // Fallback Penolakan Default
+    // =========================================================
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
