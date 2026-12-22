@@ -293,6 +293,7 @@ private fun PancawatiRoot(
                 "isActive" to newUser.isActive
             )
             docRef.set(payload).await()
+            bindUsernameMapping(newUser.username, uid, cleanEmail)
             return newUser
         }
 
@@ -304,7 +305,30 @@ private fun PancawatiRoot(
         if (updates.isNotEmpty()) {
             docRef.update(updates).await()
         }
+        val effectiveUsername = (updates["username"] as? String).orEmpty().ifBlank { existing.username }.ifBlank { defaultUsername }
+        val effectiveEmail = (updates["email"] as? String).orEmpty().ifBlank { existing.email }.ifBlank { cleanEmail }
+        bindUsernameMapping(effectiveUsername, uid, effectiveEmail)
         return parseUserDoc(uid, (snap.data.orEmpty() + updates), cleanEmail)
+    }
+
+    suspend fun bindUsernameMapping(username: String, uid: String, email: String) {
+        val cleanUname = username.trim().lowercase().removePrefix("@")
+        val cleanEmail = email.trim().lowercase()
+        if (cleanUname.isBlank() || uid.isBlank() || cleanEmail.isBlank()) return
+        val unameRef = db.collection("usernames").document(cleanUname)
+        val existing = unameRef.get().await()
+        if (existing.exists()) {
+            val ownerUid = existing.getString("uid").orEmpty()
+            if (ownerUid.isNotBlank() && ownerUid != uid) {
+                throw IllegalStateException("Username @$cleanUname sudah digunakan.")
+            }
+        }
+        unameRef.set(
+            mapOf(
+                "uid" to uid,
+                "email" to cleanEmail
+            )
+        ).await()
     }
 
     LaunchedEffect(incomingIntent) {
@@ -851,12 +875,11 @@ private fun PancawatiRoot(
                                 rawId.lowercase()
                             } else {
                                 val uname = rawId.lowercase().removePrefix("@")
-                                val querySnap = db.collection("users")
-                                    .whereEqualTo("username", uname)
-                                    .limit(1)
+                                val mapSnap = db.collection("usernames")
+                                    .document(uname)
                                     .get()
                                     .await()
-                                val foundEmail = querySnap.documents.firstOrNull()?.getString("email").orEmpty()
+                                val foundEmail = mapSnap.getString("email").orEmpty()
                                 if (foundEmail.isBlank()) {
                                     throw IllegalStateException("Username tidak ditemukan.")
                                 }
@@ -901,32 +924,6 @@ private fun PancawatiRoot(
                     }
                 }
             },
-            onSendEmailLinkClick = { emailInput ->
-                val cleanEmail = emailInput.trim().lowercase()
-                if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
-                    authError = "Masukkan alamat email yang valid."
-                } else {
-                    isSubmitting = true
-                    authError = null
-                    authInfo = null
-                    scope.launch {
-                        try {
-                            val settings = ActionCodeSettings.newBuilder()
-                                .setUrl("https://sdnpancawati.firebaseapp.com/email-login")
-                                .setHandleCodeInApp(true)
-                                .setAndroidPackageName("pancawati.sdn", true, null)
-                                .build()
-                            auth.sendSignInLinkToEmail(cleanEmail, settings).await()
-                            onSavePendingEmailLink(cleanEmail)
-                            authInfo = "Tautan masuk telah dikirim ke $cleanEmail. Buka dari email Anda."
-                        } catch (e: Exception) {
-                            authError = e.message ?: "Gagal mengirim tautan masuk email."
-                        } finally {
-                            isSubmitting = false
-                        }
-                    }
-                }
-            },
             onStudentRegisterSubmit = { regName, regUsername, regEmail, regPassword, regKelas ->
                 val cleanName = regName.trim()
                 val cleanUsername = regUsername.trim().lowercase().removePrefix("@")
@@ -939,16 +936,14 @@ private fun PancawatiRoot(
                     authInfo = null
                     scope.launch {
                         try {
-                            val existingUsername = db.collection("users")
-                                .whereEqualTo("username", cleanUsername)
-                                .limit(1)
-                                .get()
-                                .await()
-                            if (!existingUsername.isEmpty) {
+                            val unameRef = db.collection("usernames").document(cleanUsername)
+                            val existingMap = unameRef.get().await()
+                            if (existingMap.exists()) {
                                 throw IllegalStateException("Username @$cleanUsername sudah digunakan.")
                             }
                             val res = auth.createUserWithEmailAndPassword(cleanEmail, regPassword).await()
                             val user = res.user ?: throw IllegalStateException("Gagal membuat akun siswa.")
+                            bindUsernameMapping(cleanUsername, user.uid, cleanEmail)
                             ensureUserProfileInFirestore(
                                 uid = user.uid,
                                 email = cleanEmail,
