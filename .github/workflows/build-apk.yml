@@ -34,6 +34,18 @@ jobs:
           mkdir -p app
           printf '%s\n' "$GOOGLE_SERVICES_JSON" > app/google-services.json
 
+      - name: Create app_config.json
+        env:
+          GAS_WEB_APP_URL: ${{ secrets.GAS_WEB_APP_URL }}
+        run: |
+          DEFAULT_URL="${GAS_WEB_APP_URL:-https://script.google.com/macros/s/AKfycbzBxo1K6q_gfWkAYhdsUmzn0271qOEMbtk80SrVHhYk5xLb-2hLhHkgdkdOmKK4TWNU/exec}"
+          mkdir -p app/src/main/assets
+          cat <<EOF > app/src/main/assets/app_config.json
+          {
+            "gas_web_app_url": "${DEFAULT_URL}"
+          }
+          EOF
+
       - name: Prepare Gradle Wrapper
         run: |
           if [ ! -f "./gradlew" ]; then
