@@ -113,14 +113,11 @@ fun LoginScreen(
     infoMessage: String?,
     onLoginSubmit: (String, String) -> Unit,
     onGoogleLoginClick: () -> Unit,
-    onSendEmailLinkClick: (String) -> Unit,
     onStudentRegisterSubmit: (String, String, String, String, String) -> Unit
 ) {
     var isRegisterMode by remember { mutableStateOf(false) }
     var identifier by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var emailLinkInput by remember { mutableStateOf("") }
-
     var regName by remember { mutableStateOf("") }
     var regUsername by remember { mutableStateOf("") }
     var regEmail by remember { mutableStateOf("") }
@@ -217,26 +214,6 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text("Masuk dengan Google")
-                    }
-
-                    Text(
-                        text = "Atau masuk tanpa password dengan Email Link",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedTextField(
-                        value = emailLinkInput,
-                        onValueChange = { emailLinkInput = it },
-                        label = { Text("Email Terdaftar") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-                    OutlinedButton(
-                        onClick = { onSendEmailLinkClick(emailLinkInput) },
-                        enabled = !isLoading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Kirim Tautan Masuk Email")
                     }
 
                     TextButton(
