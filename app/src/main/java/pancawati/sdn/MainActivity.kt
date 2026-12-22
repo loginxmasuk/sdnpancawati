@@ -3,7 +3,6 @@ package pancawati.sdn
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.JavascriptInterface
@@ -12,85 +11,117 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.appcompat.app.AppCompatActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
 import org.json.JSONObject
 
-class MainActivity : AppCompatActivity() {
-
-    private lateinit var webView: WebView
+class MainActivity : ComponentActivity() {
 
     private val prefsName = "prefs_sdn_pancawati"
     private val keyGasUrl = "gas_web_app_url"
     private val keyUsername = "username"
+
+    private var activeWebView: WebView? = null
 
     companion object {
         private const val FALLBACK_WEB_APP_URL =
             "https://script.google.com/macros/s/AKfycbzBxo1K6q_gfWkAYhdsUmzn0271qOEMbtk80SrVHhYk5xLb-2hLhHkgdkdOmKK4TWNU/exec"
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        webView = WebView(this)
-        setContentView(webView)
-
-        configureWebView()
-        setupBackNavigation()
-
-        webView.loadUrl(resolveWebAppUrl())
+        setContent {
+            WebAppScreen(
+                initialUrl = resolveWebAppUrl(),
+                onWebViewReady = { webView ->
+                    activeWebView = webView
+                    setupBackNavigation(webView)
+                },
+                onPageFinished = { webView ->
+                    bindUsernameMapping(webView = webView)
+                    injectActiveWebAppUrl(webView = webView)
+                }
+            )
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private fun configureWebView() {
-        webView.settings.apply {
-            javaScriptEnabled = true
-            domStorageEnabled = true
-            databaseEnabled = true
-            allowFileAccess = true
-            allowContentAccess = true
-            cacheMode = WebSettings.LOAD_DEFAULT
-            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            useWideViewPort = true
-            loadWithOverviewMode = true
-            setSupportZoom(false)
-            builtInZoomControls = false
-            displayZoomControls = false
-        }
-
-        webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
-        webView.webChromeClient = WebChromeClient()
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(
-                view: WebView?,
-                request: WebResourceRequest?
-            ): Boolean {
-                val url = request?.url?.toString() ?: return false
-                return if (url.startsWith("http://") || url.startsWith("https://")) {
-                    false
-                } else {
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    } catch (_: Exception) {
-                    }
-                    true
+    @Composable
+    private fun WebAppScreen(
+        initialUrl: String,
+        onWebViewReady: (WebView) -> Unit,
+        onPageFinished: (WebView) -> Unit
+    ) {
+        val context = LocalContext.current
+        val webView = remember {
+            WebView(context).apply {
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    allowFileAccess = true
+                    allowContentAccess = true
+                    cacheMode = WebSettings.LOAD_DEFAULT
+                    mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                    setSupportZoom(false)
+                    builtInZoomControls = false
+                    displayZoomControls = false
                 }
-            }
 
-            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                super.onPageStarted(view, url, favicon)
-            }
+                addJavascriptInterface(AndroidBridge(context, this), "AndroidBridge")
+                webChromeClient = WebChromeClient()
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView?,
+                        request: WebResourceRequest?
+                    ): Boolean {
+                        val url = request?.url?.toString() ?: return false
+                        return if (url.startsWith("http://") || url.startsWith("https://")) {
+                            false
+                        } else {
+                            try {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (_: Exception) {
+                            }
+                            true
+                        }
+                    }
 
-            override fun onPageFinished(view: WebView?, url: String?) {
-                super.onPageFinished(view, url)
-                bindUsernameMapping()
-                injectActiveWebAppUrl()
+                    override fun onPageFinished(view: WebView?, url: String?) {
+                        super.onPageFinished(view, url)
+                        view?.let(onPageFinished)
+                    }
+                }
+                loadUrl(initialUrl)
+                onWebViewReady(this)
             }
         }
+
+        DisposableEffect(webView) {
+            onDispose {
+                activeWebView = null
+                webView.destroy()
+            }
+        }
+
+        AndroidView(
+            factory = { webView },
+            modifier = Modifier.fillMaxSize()
+        )
     }
 
-    private fun setupBackNavigation() {
+    private fun setupBackNavigation(webView: WebView) {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) {
@@ -122,8 +153,7 @@ class MainActivity : AppCompatActivity() {
             val jsonText: String = assets.open("app_config.json")
                 .bufferedReader()
                 .use { reader -> reader.readText() }
-            val json: JSONObject = JSONObject(jsonText)
-            json.optString("gas_web_app_url", "")
+            JSONObject(jsonText).optString("gas_web_app_url", "")
         } catch (_: Exception) {
             null
         }
@@ -138,7 +168,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun bindUsernameMapping(username: String? = null) {
+    private fun bindUsernameMapping(username: String? = null, webView: WebView? = activeWebView) {
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val resolvedUsername = (username
             ?: intent?.getStringExtra(keyUsername)
@@ -155,7 +185,7 @@ class MainActivity : AppCompatActivity() {
             .replace("\n", "")
             .replace("\r", "")
 
-        webView.post {
+        webView?.post {
             webView.evaluateJavascript(
                 "if (typeof window.onNativeUsernameBound === 'function') { window.onNativeUsernameBound('$safeJs'); }",
                 null
@@ -163,12 +193,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun injectActiveWebAppUrl() {
+    private fun injectActiveWebAppUrl(webView: WebView? = activeWebView) {
         val activeUrl = resolveWebAppUrl()
             .replace("\\", "\\\\")
             .replace("'", "\\'")
 
-        webView.post {
+        webView?.post {
             webView.evaluateJavascript(
                 "window.__ACTIVE_GAS_URL__ = '$activeUrl';",
                 null
@@ -176,8 +206,10 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    inner class AndroidBridge(private val context: Context) {
-
+    inner class AndroidBridge(
+        private val context: Context,
+        private val webView: WebView
+    ) {
         @JavascriptInterface
         fun saveWebAppUrl(newUrl: String): Boolean {
             val trimmed = newUrl.trim()
@@ -189,7 +221,7 @@ class MainActivity : AppCompatActivity() {
                 .apply()
 
             runOnUiThread {
-                injectActiveWebAppUrl()
+                injectActiveWebAppUrl(webView)
             }
             return true
         }
@@ -200,7 +232,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun setUsername(username: String) {
             runOnUiThread {
-                bindUsernameMapping(username)
+                bindUsernameMapping(username = username, webView = webView)
             }
         }
 
