@@ -39,12 +39,7 @@ class MainActivity : AppCompatActivity() {
         configureWebView()
         setupBackNavigation()
 
-        // Muat URL Aplikasi Web sesuai prioritas:
-        // 1. SharedPreferences (hasil simpan Panel Admin)
-        // 2. assets/app_config.json (hasil injeksi GitHub Secret saat CI)
-        // 3. Fallback konstan
-        val targetUrl = resolveWebAppUrl()
-        webView.loadUrl(targetUrl)
+        webView.loadUrl(resolveWebAppUrl())
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -65,16 +60,13 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.addJavascriptInterface(AndroidBridge(this), "AndroidBridge")
-
         webView.webChromeClient = WebChromeClient()
         webView.webViewClient = object : WebViewClient() {
-
             override fun shouldOverrideUrlLoading(
                 view: WebView?,
                 request: WebResourceRequest?
             ): Boolean {
                 val url = request?.url?.toString() ?: return false
-                // Buka link WhatsApp, telp, email, atau intent eksternal di luar WebView
                 return if (url.startsWith("http://") || url.startsWith("https://")) {
                     false
                 } else {
@@ -92,7 +84,6 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                // Sinkronkan username & URL aktif ke sisi web/JS setelah halaman selesai dimuat
                 bindUsernameMapping()
                 injectActiveWebAppUrl()
             }
@@ -111,12 +102,6 @@ class MainActivity : AppCompatActivity() {
         })
     }
 
-    /**
-     * Mengambil URL Aplikasi Web berdasarkan urutan prioritas:
-     * 1. Cache lokal SharedPreferences (yang diubah dari Panel Admin)
-     * 2. File assets/app_config.json (hasil injeksi build-apk.yml dari GitHub Secrets)
-     * 3. URL fallback default
-     */
     private fun resolveWebAppUrl(): String {
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val savedUrl = prefs.getString(keyGasUrl, null)?.trim()
@@ -134,9 +119,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun readUrlFromAssetsConfig(): String? {
         return try {
-            val jsonText = assets.open("app_config.json").bufferedReader().use { it.readText() }
-            val json = JSONObject(jsonText)
-            json.optString("gas_web_app_url", null)
+            val jsonText: String = assets.open("app_config.json")
+                .bufferedReader()
+                .use { reader -> reader.readText() }
+            val json: JSONObject = JSONObject(jsonText)
+            json.optString("gas_web_app_url", "")
         } catch (_: Exception) {
             null
         }
@@ -151,10 +138,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * Memperbaiki error "Unresolved reference 'bindUsernameMapping'".
-     * Fungsi ini aman dipanggil tanpa parameter maupun dengan parameter String?
-     */
     private fun bindUsernameMapping(username: String? = null) {
         val prefs = getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         val resolvedUsername = (username
@@ -193,10 +176,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * JavaScript Interface agar Panel Admin (di HTML/WebView) dapat
-     * memperbarui URL Aplikasi Web dan username langsung di penyimpanan lokal Android.
-     */
     inner class AndroidBridge(private val context: Context) {
 
         @JavascriptInterface
@@ -216,9 +195,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
-        fun getWebAppUrl(): String {
-            return resolveWebAppUrl()
-        }
+        fun getWebAppUrl(): String = resolveWebAppUrl()
 
         @JavascriptInterface
         fun setUsername(username: String) {
